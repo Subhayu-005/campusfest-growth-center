@@ -2,7 +2,7 @@ import seed from '../lib/seed.js';
 import { buildDb } from '../lib/engine.js';
 import { hasSupabase, loadChanges } from '../lib/store.js';
 import { runAnalyst } from '../lib/gemini.js';
-export const config = { maxDuration: 60 };
+export const config = { maxDuration: 300 };
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
   try {
