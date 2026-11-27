@@ -3,7 +3,7 @@ import { TOOL_DECLARATIONS, executeTool, systemPrompt, contextPack } from './too
 
 const FALLBACK_MODELS = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
 const BUDGET_MS = 35000;      // stop gathering after this, then force a final answer
-const CALL_TIMEOUT_MS = 24000; // max wait for one Gemini call
+const CALL_TIMEOUT_MS = 28000; // max wait for one Gemini call
 
 async function callGemini(model, body, key, timeoutMs) {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs);
@@ -33,12 +33,14 @@ export async function runAnalyst({ messages, asOf, db, now = Date.now(), llm }) 
   const sys = systemPrompt({ asOf, now, pack });
   const base = { systemInstruction: { parts: [{ text: sys }] }, tools: [{ functionDeclarations: TOOL_DECLARATIONS }] };
   const models = [process.env.GEMINI_MODEL, ...FALLBACK_MODELS].filter((m, i, a) => m && a.indexOf(m) === i);
-  let model = models[0], mi = 0;
+  let model = models[0], mi = 0; const noThinking = new Set();
   const call = llm || (async body => {
     if (!key) return { ok: false, status: 0, json: { error: { message: 'GEMINI_API_KEY is not set on the server.' } } };
     for (;;) {
       const left = Math.max(5000, 55000 - (Date.now() - start));
-      const r = await callGemini(model, body, key, Math.min(CALL_TIMEOUT_MS, left));
+      const thinking = /^gemini-3/.test(model) && !noThinking.has(model) ? { generationConfig: { thinkingConfig: { thinkingLevel: 'low' } } } : {};
+      let r = await callGemini(model, { ...body, ...thinking }, key, Math.min(CALL_TIMEOUT_MS, left));
+      if (r.status === 400 && thinking.generationConfig && /think/i.test(JSON.stringify(r.json))) { noThinking.add(model); r = await callGemini(model, body, key, Math.min(CALL_TIMEOUT_MS, left)); }
       const retry = r.status === 404 || r.status === 408 || r.status === 429 || r.status === 500 || r.status === 503 || (r.status === 400 && /model|not found|unsupported/i.test(JSON.stringify(r.json)));
       if (r.ok || !retry || mi >= models.length - 1 || Date.now() - start > 45000) return r;
       model = models[++mi];
@@ -47,6 +49,11 @@ export async function runAnalyst({ messages, asOf, db, now = Date.now(), llm }) 
   for (let round = 0; round < 8; round++) {
     const finalRound = Date.now() - start > BUDGET_MS || round >= 6;
     const r = await call({ ...base, contents, toolConfig: { functionCallingConfig: { mode: finalRound ? 'NONE' : 'AUTO' } } });
+    if (!r.ok && r.status === 408 && !trace.length && Date.now() - start < 40000) {
+      const r1 = await call({ ...base, contents, toolConfig: { functionCallingConfig: { mode: 'NONE' } } });
+      const t1 = r1.ok ? (r1.json.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('').trim() : '';
+      if (t1) return { reply: t1, trace, proposals: ctx.proposals, model };
+    }
     if (!r.ok && trace.length && !finalRound && Date.now() - start < 48000) {
       const r2 = await call({ ...base, contents, toolConfig: { functionCallingConfig: { mode: 'NONE' } } });
       const t2 = r2.ok ? (r2.json.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('').trim() : '';

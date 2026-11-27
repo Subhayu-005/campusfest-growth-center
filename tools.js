@@ -254,6 +254,10 @@ export function contextPack(db, asOf, now = Date.now()) {
     by_owner: E.groupKpis(S, 'owner').map(r => `${r.owner}: won ${r.confirmed} worth ${f(r.confirmed_value_inr)}, ${r.open} open`),
     outreach_touches_by_owner: b.touches_by_owner.map(x => `${x.owner}: ${x.touches}`),
     by_industry: E.groupKpis(S, 'industry').map(r => `${r.industry}: won ${r.confirmed} worth ${f(r.confirmed_value_inr)}`),
+    top_confirmed_deals: [...won].sort((a, b) => b.value_inr - a.value_inr).slice(0, 10).map(o => `${o.opportunity_id} ${o.brand_name}: ${f(o.value_inr)} ${o.support_type}, ${o.originating_campaign_name}, owner ${o.owner_name}, confirmed ${o.confirmed_at}`),
+    smallest_confirmed_deal: (() => { const o = [...won].sort((a, b) => a.value_inr - b.value_inr)[0]; return o ? `${o.brand_name}: ${f(o.value_inr)}` : null; })(),
+    lost_or_withdrawn_deals: S.opps.filter(o => o.is_closed_lost).map(o => `${o.opportunity_id} ${o.brand_name}: ${o.stage}, ${o.originating_campaign_name}, last value ${f(o.proposed_value_inr)} (no reason recorded)`),
+    largest_open_deals: S.opps.filter(o => o.is_open).sort((a, b) => b.value_inr - a.value_inr).slice(0, 8).map(o => `${o.opportunity_id} ${o.brand_name}: ${f(o.value_inr)}, ${o.stage}, ${o.days_in_stage} days in stage, brand ${o.brand_status}, ${o.originating_campaign_name}`),
     rules_fired: al.map(a => `${a.verdict} [${a.rule}${a.strategy_id ? ', ' + a.strategy_id : ''}] ${a.title}`),
     bottlenecks: {
       qualified_brands_without_any_opportunity: b.qualified_without_opportunity.length, oldest_waiting: b.qualified_without_opportunity.slice(0, 10).map(x => `${x.brand} (${x.days_waiting} days, ${x.source_campaign})`),
