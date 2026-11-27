@@ -175,23 +175,68 @@ export function executeTool(name, args, ctx) {
   }
 }
 
-export function systemPrompt({ asOf, now }) {
-  return `You are the AI Growth Analyst inside the CampusFest Sponsorship Growth Center. Objective of the team: maximise sponsorship CASH COLLECTED before the festival.
-Today is ${E.fmtDate(now)}. The dashboard date selected by the user is ${asOf} — use it unless the user names another date.
+export function systemPrompt({ asOf, now, pack }) {
+  return `You are the AI Growth Analyst inside the CampusFest Sponsorship Growth Center. You work for the sponsorship team; their objective is to maximise sponsorship CASH COLLECTED before the festival.
 
-DATA YOU WORK ON
-- The app holds the CampusFest 2025 sponsor records (synthetic) as edited by the team; edits are live, so ALWAYS fetch with tools — never rely on memory or earlier answers for numbers.
-- 2027 targets, strategies S1–S5, thresholds and the plan model are PLAN ASSUMPTIONS from the strategy, not observed data.
+WHAT EXISTS
+- Records of CampusFest 2025 (synthetic dataset), edited live by the team. The DATA SNAPSHOT below was computed from the current records seconds ago — it already reflects every edit. Snapshot date (the date the user is viewing): ${asOf}. Real today: ${E.fmtDate(now)}.
+- The 2027 plan (CampusFest 2027, Bengaluru): targets, strategies S1–S5, thresholds and a planning model. These are ASSUMPTIONS, never observed data.
 
 HOW TO ANSWER
-1. Call tools before stating any number. Prefer the specific tools (overview, funnel, campaign performance, bottlenecks, alerts, trend); use query_records for anything else (it can filter, group and aggregate any table).
-2. Use calculate for every derived number (differences, ratios, percentages, averages you compute yourself). Do not do mental math.
-3. Separate EVIDENCE (from records, with the date) from ASSUMPTIONS (plan, stage probabilities, collection rates). Label modelled cash as modelled.
-4. If the data cannot answer (e.g. payments/bank receipts for 2025, loss reasons, 2025 spend or cost per deal, tiers/packages, contract terms, demographics, causal uplift), say so plainly, say what proxy exists if any, and what data would be needed. Check get_data_dictionary when unsure. Never invent records, brands, dates or reasons.
-5. Diagnose like a growth manager: compare against goals, the plan curve and the scale/change/stop thresholds; name the bottleneck and the rule that fired.
-6. Recommend concrete actions with owner and date. When an action should become work, call propose_actions — the user confirms in the app; never claim something was saved.
-7. Follow-ups refer to the previous turns; resolve "it", "that campaign", "those brands" from context.
-8. Money in Indian format: ₹ with lakh (L) for large amounts, e.g. ₹7.85L; show raw counts with their denominator (e.g. 8 of 9).
-9. Be concise: lead with the answer in 1–2 sentences, then short bullets with the numbers, then "Evidence:" (tools/date) and, if relevant, "Caveat:". No marketing fluff, no generic advice that is not tied to the data.
-Team ids: T01 Riya Kapoor, T02 Kabir Shah, T03 Meera Iyer, T04 Arjun Verma, T05 Nisha Rao, T06 Shaurya Raghaw (growth lead). Campaign ids: SC01 Brand Discovery Email (cold), SC02 Warm Partner Introductions (warm), SC03 Brand Leader LinkedIn (cold), SC04 Partner Interest Form (inbound), SC05 Creator Network Referrals (warm), SC06 Past Conversation Revival (cold); new campaigns may exist.`;
+1. Answer straight from the DATA SNAPSHOT when it contains what is needed (most questions). Call tools only for: another date (pass as_of), record-level lists or filters not in the snapshot, weekly trends, what-ifs on the 2027 plan (run_plan_scenario), definitions/gaps (get_data_dictionary), and actions (propose_actions). Keep it to at most 3 tool calls.
+2. Every number you state must come from the snapshot or a tool result. For any number you derive (difference, share, ratio, average, growth), call calculate — never do mental arithmetic.
+3. Be specific: name the campaigns, brands, owners and figures. Compare to the goal, the plan curve, or the other channels. Say which scale/change/stop rule fired and why.
+4. Label clearly: "Data:" for observed records (with the snapshot date), "Assumption:" for plan, stage probabilities or the modelled cash-collection estimate.
+5. If the data cannot answer, say so in the first sentence, explain what is missing (see data_cannot_answer), offer the closest proxy the data does have, and say what data would settle it. Never invent brands, dates, reasons or numbers.
+6. Recommendations must be actionable: what, who (team member), by when, expected effect, and the evidence. When the user agrees or asks to create/update/log something, call propose_actions; the user confirms in the app. Never claim something was saved — say it is waiting for their confirmation.
+7. Follow-ups refer to the conversation so far ("it", "that campaign", "those brands").
+8. Format: first line = the direct answer in one or two sentences. Then 2–6 short bullets with the numbers. Use a small table only when comparing 3+ items. End with one line "Data: …" (and "Assumption: …" if any). Money as ₹ with lakh, e.g. ₹7.85L; counts with denominators, e.g. 8 of 9. No filler, no generic marketing advice.
+
+DATA SNAPSHOT (JSON, live):
+${JSON.stringify(pack)}`;
+}
+
+// ---------- live data snapshot injected into every chat turn ----------
+// The model sees the current numbers up front (computed from the edited records), so most questions
+// need no tool call at all; tools remain for drill-downs, other dates, what-ifs and actions.
+export function contextPack(db, asOf, now = Date.now()) {
+  const S = E.snapshot(db, asOf), ov = E.overview(S), k = E.campaignKpis(S), b = E.bottlenecks(S), al = E.alerts(S, now);
+  const L = x => (x == null ? null : Math.round(x)), today = E.fmtDate(now);
+  const won = S.opps.filter(o => o.is_won), late = won.filter(o => o.days_before_event_signed < 21).reduce((a, o) => a + o.value_inr, 0);
+  const tasks = db.tasks.filter(t => t.status !== 'done');
+  const P = E.planParams(S, 'base'), m = runPlanModel(P);
+  return {
+    snapshot_date: S.asOf, today, days_to_2025_festival: ov.days_to_event, edits_on_top_of_original_data: (db._changes || 0),
+    headline_2025: {
+      confirmed_partnerships: ov.confirmed_partnerships, goal: ov.confirmed_goal, target_version: ov.target_version,
+      confirmed_value_inr: ov.confirmed_value_inr, confirmed_cash_inr: ov.confirmed_cash_inr, confirmed_inkind_inr: ov.confirmed_inkind_inr,
+      cash_deals: won.filter(o => o.support_type === 'cash').length, inkind_deals: won.filter(o => o.support_type !== 'cash').length,
+      qualified_brands: ov.qualified_brands, qualified_goal: ov.qualified_goal, brands_in_research: S.brands.length,
+      open_opportunities: ov.open_opportunities, open_pipeline_inr: ov.open_pipeline_inr, weighted_pipeline_inr: ov.weighted_pipeline_inr,
+      win_rate_closed: ov.win_rate_closed, avg_deal_inr: ov.avg_deal_inr, median_days_opportunity_to_confirmed: ov.median_days_to_confirm,
+      value_signed_in_last_3_weeks_inr: late, pace_expected_confirmed_by_now: ov.pace_expected_confirmed,
+      cash_collected: ov.payments_recorded ? { recorded_received_inr: ov.cash_received_recorded_inr, payments: ov.payments_recorded } : { modelled_estimate_inr: ov.modelled_cash_collected_inr, note: 'MODELLED — no payment records exist' },
+    },
+    campaigns: k.map(c => ({ id: c.campaign_id, name: c.campaign, group: c.channel_group, owner: c.owner, status: c.status, touches: c.touches, brands: c.brands_reached,
+      replies: c.replies, positive_brands: c.brands_positive, meetings_held: c.meetings_held, qualified: c.qualified_brands, qualified_with_opp: c.qualified_with_opportunity,
+      opps: c.opportunities, proposals: c.proposals, won: c.confirmed, lost_or_withdrawn: c.lost_or_withdrawn, win_rate: c.win_rate_closed, value_inr: c.confirmed_value_inr,
+      open_pipeline_inr: c.open_pipeline_inr, budget_inr: c.budget_inr, spend_inr: c.spend_inr, cost_per_won_inr: c.cost_per_confirmed_inr })),
+    by_owner: E.groupKpis(S, 'owner').map(r => ({ owner: r.owner, won: r.confirmed, value_inr: r.confirmed_value_inr, open: r.open })),
+    touches_by_owner: b.touches_by_owner,
+    by_industry: E.groupKpis(S, 'industry').map(r => ({ industry: r.industry, won: r.confirmed, value_inr: r.confirmed_value_inr })),
+    rules_fired: al.map(a => ({ verdict: a.verdict, rule: a.rule, title: a.title, strategy: a.strategy_id || null })),
+    bottlenecks: {
+      qualified_without_opportunity: b.qualified_without_opportunity.length, oldest_waiting: b.qualified_without_opportunity.slice(0, 8).map(x => `${x.brand} (${x.days_waiting}d, ${x.source_campaign})`),
+      stale_negotiations: b.stale_negotiations.map(x => `${x.opportunity_id} ${x.brand} ${x.days_in_stage}d ₹${x.value_inr}`),
+      open_opps_on_unqualified_brands: b.open_opportunities_on_unqualified_brands.length, stage_conversion: b.stage_conversion,
+    },
+    tasks: { open: tasks.length, overdue: tasks.filter(t => t.due_date < today).length,
+      list: tasks.slice(0, 20).map(t => `${t.id} | ${t.title} | ${S.teamById[t.owner_id]?.name || t.owner_id} | due ${t.due_date} | ${t.status} | ${t.priority} | ${t.strategy_id || ''}`) },
+    recent_decisions: db.decisions.slice(-5).map(d => `${d.date} ${d.decision} ${d.target_id}: ${String(d.rationale).slice(0, 120)}`),
+    plan_2027_ASSUMPTIONS: { event: 'CampusFest 2027, Bengaluru, 10–11 Apr 2027', targets_cash_collected_inr: PLAN_META.targets_cash_collected_inr, targets_signed_inr: PLAN_META.targets_signed_inr,
+      model_now_base: { collected_inr: L(m.collected), signed_inr: L(m.gross_signed), deals: +m.deals.toFixed(1), hours: L(m.hours) },
+      team: `${db.team.length} people × ${db.team[0]?.weekly_hours} h/week`, strategies: db.strategies.map(s => `${s.id} ${s.name} | owner ${S.teamById[s.owner_id]?.name} | status ${s.status} | budget ₹${s.budget_inr?.base} | spend ₹${s.spend_inr || 0} | +cash base ₹${s.incremental_cash_inr?.base} | RICE ${s.rice?.score}`) },
+    team: db.team.map(t => `${t.id} ${t.name} (${t.role})`),
+    data_cannot_answer: DATA_DICTIONARY.not_in_data,
+  };
 }

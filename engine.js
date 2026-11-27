@@ -42,7 +42,7 @@ export function buildDb(seed, changes = []) {
   if (!seed.tasks) db.tasks = SEED_TASKS.map(r => ({ ...r }));
   if (!seed.strategies) db.strategies = STRATEGIES.map(r => ({ ...r }));
   if (!seed.settings) db.settings = [{ id: 'main', rules: RULES, stage_prob: STAGE_PROB, collection: COLLECTION, pace_curve: PACE_CURVE, model_overrides: {} }];
-  db.event = seed.event; db.meta = seed.meta;
+  db.event = seed.event; db.meta = seed.meta; db._changes = changes.length;
   const idx = {};
   for (const t of Object.keys(TABLES)) { idx[t] = new Map(); db[t].forEach((r, i) => idx[t].set(String(r[TABLES[t][0]]), i)); }
   for (const c of changes) {
