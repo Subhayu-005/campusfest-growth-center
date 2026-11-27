@@ -3,7 +3,7 @@ import { TOOL_DECLARATIONS, executeTool, systemPrompt, contextPack } from './too
 
 const FALLBACK_MODELS = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
 const BUDGET_MS = 35000;      // stop gathering after this, then force a final answer
-const CALL_TIMEOUT_MS = 20000; // max wait for one Gemini call
+const CALL_TIMEOUT_MS = 24000; // max wait for one Gemini call
 
 async function callGemini(model, body, key, timeoutMs) {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs);
@@ -39,7 +39,7 @@ export async function runAnalyst({ messages, asOf, db, now = Date.now(), llm }) 
     for (;;) {
       const left = Math.max(5000, 55000 - (Date.now() - start));
       const r = await callGemini(model, body, key, Math.min(CALL_TIMEOUT_MS, left));
-      const retry = r.status === 404 || r.status === 429 || r.status === 503 || (r.status === 400 && /model|not found|unsupported/i.test(JSON.stringify(r.json)));
+      const retry = r.status === 404 || r.status === 408 || r.status === 429 || r.status === 500 || r.status === 503 || (r.status === 400 && /model|not found|unsupported/i.test(JSON.stringify(r.json)));
       if (r.ok || !retry || mi >= models.length - 1 || Date.now() - start > 45000) return r;
       model = models[++mi];
     }
@@ -47,9 +47,14 @@ export async function runAnalyst({ messages, asOf, db, now = Date.now(), llm }) 
   for (let round = 0; round < 8; round++) {
     const finalRound = Date.now() - start > BUDGET_MS || round >= 6;
     const r = await call({ ...base, contents, toolConfig: { functionCallingConfig: { mode: finalRound ? 'NONE' : 'AUTO' } } });
+    if (!r.ok && trace.length && !finalRound && Date.now() - start < 48000) {
+      const r2 = await call({ ...base, contents, toolConfig: { functionCallingConfig: { mode: 'NONE' } } });
+      const t2 = r2.ok ? (r2.json.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('').trim() : '';
+      if (t2) return { reply: t2, trace, proposals: ctx.proposals, model };
+    }
     if (!r.ok) {
       const msg = r.json?.error?.message || `HTTP ${r.status}`;
-      return { reply: r.status === 429 ? 'The AI quota is exhausted for the moment (Gemini rate limit). Please retry in a minute.' : `AI service error: ${msg}`, error: true, trace, proposals: ctx.proposals, model };
+      return { reply: r.status === 429 ? 'The AI quota is exhausted for the moment (Gemini rate limit). Please retry in a minute.' : (r.status === 408 ? 'The AI took too long on this one. Please ask again, or split it into a shorter question.' : `AI service error: ${msg}`), error: true, trace, proposals: ctx.proposals, model };
     }
     const cand = r.json.candidates?.[0], content = cand?.content;
     if (!content?.parts?.length) return { reply: `The model returned no answer${cand?.finishReason ? ' (' + cand.finishReason + ')' : ''}. Try a narrower question.`, error: true, trace, proposals: ctx.proposals, model };

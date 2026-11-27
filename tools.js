@@ -30,6 +30,7 @@ export const TOOL_DECLARATIONS = [
     overrides_json: T('STRING', 'JSON object of parameter overrides, e.g. {"sign_warm":0.55,"slots":{"assoc":8},"price":{"title":2.5},"mix":[0.28,0.46,0.26],"add_warm":0}. Keys: sign_warm, sla, ren[conv,qual,prop,sign], nm[...], top[...], add_warm, add_creator, add_inb, loc[entries,conv,qual,prop,sign], upgrade, slots{title,co,cat,assoc,act,loc}, price{title,co,cat,assoc,act,loc}, roadshow[n,price], mix[early,mid,late], cap'),
     strategies_off: T('ARRAY', 'Strategies to switch off, e.g. ["S4"]', { items: { type: 'STRING' } }),
   } } },
+  { name: 'plan_sensitivity', description: 'Which 2027 plan assumptions the cash-collected target is most sensitive to: re-runs the plan model with each key assumption moved down and up, ranked by downside. One call answers any sensitivity / risk / "what if X misses" question.', parameters: { type: 'OBJECT', properties: { scenario: T('STRING', 'base or stretch', { enum: ['base', 'stretch'] }) } } },
   { name: 'calculate', description: 'Exact arithmetic. Use for every derived number (ratios, gaps, percentages, sums). Supports + - * / ^ % ( ) and round(x,d), min, max, abs, sqrt. Write numbers without thousands separators.', parameters: { type: 'OBJECT', properties: { expression: T('STRING', 'e.g. (2240000-2000000)/2240000*100') }, required: ['expression'] } },
   { name: 'get_data_dictionary', description: 'What the data contains, how metrics are defined, and what it cannot answer (gaps). Call when unsure whether a question is answerable.' },
   { name: 'list_tasks', description: 'Execution tasks with owner, due date, status, priority, linked strategy/campaign/opportunity, plus owner load vs weekly capacity.', parameters: { type: 'OBJECT', properties: { status: T('STRING', 'Optional: todo, in_progress, blocked, done, open (=not done), overdue'), owner_id: T('STRING', 'Optional team id T01–T06'), strategy_id: T('STRING', 'Optional S1–S5') } } },
@@ -42,6 +43,26 @@ export const TOOL_DECLARATIONS = [
     rationale: T('STRING', 'Why, citing the evidence'),
   }, required: ['type', 'rationale'] } }) }, required: ['actions'] } },
 ];
+
+// ---------- plan sensitivity (one call instead of many what-ifs) ----------
+const SENS = [
+  ['sign_warm', 'Warm close rate', -0.10, +0.10], ['ren.3', 'Renewal sign rate (S1)', -0.15, +0.15], ['nm.3', 'Near-miss revival sign rate (S1)', -0.10, +0.10],
+  ['sla', 'Qualified→proposal rate with S3', -0.15, +0.05], ['top.3', 'Top-account close rate (S4)', -0.10, +0.10], ['slots.assoc', 'Associate slots', -3, +3],
+  ['slots.act', 'Activation slots', -3, +3], ['price.assoc', 'Associate price (₹ lakh)', -0.10, +0.10], ['price.title', 'Title price (₹ lakh)', -1.0, +1.0],
+  ['upgrade', 'Associate→category upgrade share', -0.10, +0.10], ['loc.0', 'Local businesses contacted (S5)', -25, +25], ['add_warm', 'Extra warm intros (S2)', -4, +4],
+];
+const getP = (o, p) => p.split('.').reduce((a, k) => a?.[k], o);
+function withP(o, p, v) { const out = structuredClone(o), ks = p.split('.'); let c = out; ks.slice(0, -1).forEach(k => c = c[k]); c[ks.at(-1)] = v; return out; }
+export function planSensitivity(P) {
+  const base = runPlanModel(P).collected;
+  const rows = SENS.map(([path, label, dn, up]) => { const v = getP(P, path);
+    const lo = runPlanModel(withP(P, path, Math.max(0, +(v + dn).toFixed(3)))).collected, hi = runPlanModel(withP(P, path, +(v + up).toFixed(3))).collected;
+    return { assumption: label, base_value: v, tested: `${+(v + dn).toFixed(3)} / ${+(v + up).toFixed(3)}`, if_lower_inr: Math.round(lo - base), if_higher_inr: Math.round(hi - base), if_lower: fmtL(lo - base), if_higher: fmtL(hi - base) }; });
+  rows.sort((a, b) => Math.abs(b.if_lower_inr) - Math.abs(a.if_lower_inr));
+  const mix = runPlanModel(withP(P, 'mix', [0.28, 0.46, 0.26])).collected;
+  return { base_collected: fmtL(base), ranked_by_downside: rows, timing: { assumption: 'Signing timing slips back to 2025 pattern (28/46/26)', impact: fmtL(mix - base), impact_inr: Math.round(mix - base) } };
+}
+export const fmtL = x => (x == null || isNaN(x) ? null : (x < 0 ? '−' : '') + '₹' + (Math.abs(x) / 1e5).toFixed(2) + 'L');
 
 // ---------- safe calculator ----------
 export function calculate(expr) {
@@ -163,6 +184,7 @@ export function executeTool(name, args, ctx) {
         before: { collected_inr: Math.round(a.collected), signed_inr: Math.round(a.gross_signed), deals: +a.deals.toFixed(1), hours: Math.round(a.hours) },
         after: { collected_inr: Math.round(b.collected), signed_inr: Math.round(b.gross_signed), deals: +b.deals.toFixed(1), hours: Math.round(b.hours), nonlocal_demand: +b.demand_nonlocal.toFixed(1), nonlocal_slots: b.slots_nonlocal },
         delta_collected_inr: Math.round(b.collected - a.collected) }; }
+    case 'plan_sensitivity': { const S = snap(); return { label: 'PLAN MODEL SENSITIVITY (assumptions)', scenario: args.scenario || 'base', ...planSensitivity(E.planParams(S, args.scenario || 'base')) }; }
     case 'calculate': try { return { expression: args.expression, result: calculate(args.expression) }; } catch (e) { return { error: e.message }; }
     case 'get_data_dictionary': return DATA_DICTIONARY;
     case 'list_tasks': { const S = snap(); const today = E.fmtDate(ctx.now); let t = db.tasks;
@@ -183,7 +205,8 @@ WHAT EXISTS
 - The 2027 plan (CampusFest 2027, Bengaluru): targets, strategies S1–S5, thresholds and a planning model. These are ASSUMPTIONS, never observed data.
 
 HOW TO ANSWER
-1. Answer straight from the DATA SNAPSHOT when it contains what is needed (most questions). Call tools only for: another date (pass as_of), record-level lists or filters not in the snapshot, weekly trends, what-ifs on the 2027 plan (run_plan_scenario), definitions/gaps (get_data_dictionary), and actions (propose_actions). Keep it to at most 3 tool calls.
+1. Answer straight from the DATA SNAPSHOT when it contains what is needed (most questions — it has headline numbers, a warm/inbound/cold comparison, every campaign, owners, industries, rules fired, bottlenecks, tasks, the 2027 plan, its bridge and its sensitivity). Call tools only for: another date (pass as_of), record-level lists or filters not in the snapshot, weekly trends, a specific what-if (run_plan_scenario), sensitivity in more detail (plan_sensitivity — one call, never loop run_plan_scenario), and actions (propose_actions). At most 2–3 tool calls.
+2a. Copy figures exactly as the snapshot writes them; do not re-derive channel totals or win rates that are already given (e.g. channel_groups).
 2. Every number you state must come from the snapshot or a tool result. For any number you derive (difference, share, ratio, average, growth), call calculate — never do mental arithmetic.
 3. Be specific: name the campaigns, brands, owners and figures. Compare to the goal, the plan curve, or the other channels. Say which scale/change/stop rule fired and why.
 4. Label clearly: "Data:" for observed records (with the snapshot date), "Assumption:" for plan, stage probabilities or the modelled cash-collection estimate.
@@ -201,41 +224,56 @@ ${JSON.stringify(pack)}`;
 // need no tool call at all; tools remain for drill-downs, other dates, what-ifs and actions.
 export function contextPack(db, asOf, now = Date.now()) {
   const S = E.snapshot(db, asOf), ov = E.overview(S), k = E.campaignKpis(S), b = E.bottlenecks(S), al = E.alerts(S, now);
-  const L = x => (x == null ? null : Math.round(x)), today = E.fmtDate(now);
+  const f = fmtL, pc = x => (x == null ? null : Math.round(x * 1000) / 10 + '%'), today = E.fmtDate(now);
   const won = S.opps.filter(o => o.is_won), late = won.filter(o => o.days_before_event_signed < 21).reduce((a, o) => a + o.value_inr, 0);
   const tasks = db.tasks.filter(t => t.status !== 'done');
-  const P = E.planParams(S, 'base'), m = runPlanModel(P);
+  const P = E.planParams(S, 'base'), m = runPlanModel(P), br = planBridge(P), sens = planSensitivity(P);
+  const grp = g => { const c = k.filter(x => x.channel_group === g), sum = f2 => c.reduce((a, x) => a + (x[f2] || 0), 0);
+    const w = sum('confirmed'), l = sum('lost_or_withdrawn'), t = sum('touches');
+    return { campaigns: c.map(x => x.campaign).join(', '), touches: t, brands_reached: sum('brands_reached'), meetings_held: sum('meetings_held'), qualified_brands: sum('qualified_brands'),
+      opportunities: sum('opportunities'), proposals: sum('proposals'), won: w, lost_or_withdrawn: l, win_rate_of_closed: pc(w + l ? w / (w + l) : null),
+      confirmed_value: f(sum('confirmed_value_inr')), open_pipeline: f(sum('open_pipeline_inr')), touches_per_win: w ? Math.round(t / w * 10) / 10 : 'no wins' }; };
   return {
+    READ_ME: 'All numbers are computed from the live records. Copy figures exactly as written (already formatted). Money fields ending _inr are rupees; formatted twins are given.',
     snapshot_date: S.asOf, today, days_to_2025_festival: ov.days_to_event, edits_on_top_of_original_data: (db._changes || 0),
     headline_2025: {
-      confirmed_partnerships: ov.confirmed_partnerships, goal: ov.confirmed_goal, target_version: ov.target_version,
-      confirmed_value_inr: ov.confirmed_value_inr, confirmed_cash_inr: ov.confirmed_cash_inr, confirmed_inkind_inr: ov.confirmed_inkind_inr,
-      cash_deals: won.filter(o => o.support_type === 'cash').length, inkind_deals: won.filter(o => o.support_type !== 'cash').length,
-      qualified_brands: ov.qualified_brands, qualified_goal: ov.qualified_goal, brands_in_research: S.brands.length,
-      open_opportunities: ov.open_opportunities, open_pipeline_inr: ov.open_pipeline_inr, weighted_pipeline_inr: ov.weighted_pipeline_inr,
-      win_rate_closed: ov.win_rate_closed, avg_deal_inr: ov.avg_deal_inr, median_days_opportunity_to_confirmed: ov.median_days_to_confirm,
-      value_signed_in_last_3_weeks_inr: late, pace_expected_confirmed_by_now: ov.pace_expected_confirmed,
-      cash_collected: ov.payments_recorded ? { recorded_received_inr: ov.cash_received_recorded_inr, payments: ov.payments_recorded } : { modelled_estimate_inr: ov.modelled_cash_collected_inr, note: 'MODELLED — no payment records exist' },
+      confirmed_partnerships: `${ov.confirmed_partnerships} of ${ov.confirmed_goal} goal (${pc(ov.confirmed_vs_goal)}), target version "${ov.target_version}"`,
+      confirmed_value: `${f(ov.confirmed_value_inr)} total = ${f(ov.confirmed_cash_inr)} cash (${won.filter(o => o.support_type === 'cash').length} deals) + ${f(ov.confirmed_inkind_inr)} in-kind (${won.filter(o => o.support_type !== 'cash').length} deals)`,
+      qualified_brands: `${ov.qualified_brands} of ${ov.qualified_goal} goal (${pc(ov.qualified_vs_goal)}); ${S.brands.length} brands researched`,
+      open_pipeline: `${ov.open_opportunities} open deals worth ${f(ov.open_pipeline_inr)}; probability-weighted ${f(ov.weighted_pipeline_inr)} (assumption: stage probabilities)`,
+      win_rate_of_closed_deals: pc(ov.win_rate_closed), average_deal: f(ov.avg_deal_inr), median_days_opportunity_to_confirmed: ov.median_days_to_confirm,
+      pace: `${ov.confirmed_partnerships} confirmed vs ${ov.pace_expected_confirmed} expected on the plan curve at this date`,
+      signed_in_last_3_weeks_before_festival: `${f(late)} (${pc(ov.confirmed_value_inr ? late / ov.confirmed_value_inr : 0)} of confirmed value)`,
+      cash_collected: ov.payments_recorded ? `${f(ov.cash_received_recorded_inr)} recorded as received (${ov.payments_recorded} payment records)` : `UNKNOWN — no payment records. Modelled estimate ${f(ov.modelled_cash_collected_inr)} (assumption: collection by signing date)`,
     },
+    channel_groups: { warm: grp('warm'), inbound: grp('inbound'), cold: grp('cold') },
     campaigns: k.map(c => ({ id: c.campaign_id, name: c.campaign, group: c.channel_group, owner: c.owner, status: c.status, touches: c.touches, brands: c.brands_reached,
-      replies: c.replies, positive_brands: c.brands_positive, meetings_held: c.meetings_held, qualified: c.qualified_brands, qualified_with_opp: c.qualified_with_opportunity,
-      opps: c.opportunities, proposals: c.proposals, won: c.confirmed, lost_or_withdrawn: c.lost_or_withdrawn, win_rate: c.win_rate_closed, value_inr: c.confirmed_value_inr,
-      open_pipeline_inr: c.open_pipeline_inr, budget_inr: c.budget_inr, spend_inr: c.spend_inr, cost_per_won_inr: c.cost_per_confirmed_inr })),
-    by_owner: E.groupKpis(S, 'owner').map(r => ({ owner: r.owner, won: r.confirmed, value_inr: r.confirmed_value_inr, open: r.open })),
-    touches_by_owner: b.touches_by_owner,
-    by_industry: E.groupKpis(S, 'industry').map(r => ({ industry: r.industry, won: r.confirmed, value_inr: r.confirmed_value_inr })),
-    rules_fired: al.map(a => ({ verdict: a.verdict, rule: a.rule, title: a.title, strategy: a.strategy_id || null })),
+      replies: c.replies, reply_rate: pc(c.reply_rate), meetings_held: c.meetings_held, meeting_rate_per_touch: pc(c.meeting_rate), qualified: c.qualified_brands, qualified_with_opp: c.qualified_with_opportunity,
+      opps: c.opportunities, proposals: c.proposals, won: c.confirmed, lost_or_withdrawn: c.lost_or_withdrawn, win_rate_of_closed: pc(c.win_rate_closed), value: f(c.confirmed_value_inr),
+      open_pipeline: f(c.open_pipeline_inr), budget: c.budget_inr == null ? 'not recorded' : f(c.budget_inr), spend: c.spend_inr == null ? 'not recorded' : f(c.spend_inr), cost_per_win: c.cost_per_confirmed_inr ? f(c.cost_per_confirmed_inr) : null })),
+    by_owner: E.groupKpis(S, 'owner').map(r => `${r.owner}: won ${r.confirmed} worth ${f(r.confirmed_value_inr)}, ${r.open} open`),
+    outreach_touches_by_owner: b.touches_by_owner.map(x => `${x.owner}: ${x.touches}`),
+    by_industry: E.groupKpis(S, 'industry').map(r => `${r.industry}: won ${r.confirmed} worth ${f(r.confirmed_value_inr)}`),
+    rules_fired: al.map(a => `${a.verdict} [${a.rule}${a.strategy_id ? ', ' + a.strategy_id : ''}] ${a.title}`),
     bottlenecks: {
-      qualified_without_opportunity: b.qualified_without_opportunity.length, oldest_waiting: b.qualified_without_opportunity.slice(0, 8).map(x => `${x.brand} (${x.days_waiting}d, ${x.source_campaign})`),
-      stale_negotiations: b.stale_negotiations.map(x => `${x.opportunity_id} ${x.brand} ${x.days_in_stage}d ₹${x.value_inr}`),
-      open_opps_on_unqualified_brands: b.open_opportunities_on_unqualified_brands.length, stage_conversion: b.stage_conversion,
+      qualified_brands_without_any_opportunity: b.qualified_without_opportunity.length, oldest_waiting: b.qualified_without_opportunity.slice(0, 10).map(x => `${x.brand} (${x.days_waiting} days, ${x.source_campaign})`),
+      stale_negotiations: b.stale_negotiations.map(x => `${x.opportunity_id} ${x.brand}: ${x.days_in_stage} days, ${f(x.value_inr)}, owner ${x.owner}`),
+      open_opps_on_unqualified_brands: b.open_opportunities_on_unqualified_brands.length,
+      stage_conversion: `${b.stage_conversion.opportunities} opportunities → ${b.stage_conversion.reached_proposal} reached proposal (${pc(b.stage_conversion.opp_to_proposal)}) → ${b.stage_conversion.reached_negotiation} reached negotiation → ${b.stage_conversion.confirmed} confirmed`,
     },
     tasks: { open: tasks.length, overdue: tasks.filter(t => t.due_date < today).length,
       list: tasks.slice(0, 20).map(t => `${t.id} | ${t.title} | ${S.teamById[t.owner_id]?.name || t.owner_id} | due ${t.due_date} | ${t.status} | ${t.priority} | ${t.strategy_id || ''}`) },
     recent_decisions: db.decisions.slice(-5).map(d => `${d.date} ${d.decision} ${d.target_id}: ${String(d.rationale).slice(0, 120)}`),
-    plan_2027_ASSUMPTIONS: { event: 'CampusFest 2027, Bengaluru, 10–11 Apr 2027', targets_cash_collected_inr: PLAN_META.targets_cash_collected_inr, targets_signed_inr: PLAN_META.targets_signed_inr,
-      model_now_base: { collected_inr: L(m.collected), signed_inr: L(m.gross_signed), deals: +m.deals.toFixed(1), hours: L(m.hours) },
-      team: `${db.team.length} people × ${db.team[0]?.weekly_hours} h/week`, strategies: db.strategies.map(s => `${s.id} ${s.name} | owner ${S.teamById[s.owner_id]?.name} | status ${s.status} | budget ₹${s.budget_inr?.base} | spend ₹${s.spend_inr || 0} | +cash base ₹${s.incremental_cash_inr?.base} | RICE ${s.rice?.score}`) },
+    plan_2027_ASSUMPTIONS: {
+      event: 'CampusFest 2027, Bengaluru, 10–11 Apr 2027; selling 1 Dec 2026 → last signing 19 Mar 2027 → cash by 9 Apr 2027',
+      targets_cash_collected: `downside ${f(PLAN_META.targets_cash_collected_inr.downside)}, base ${f(PLAN_META.targets_cash_collected_inr.base)}, stretch ${f(PLAN_META.targets_cash_collected_inr.stretch)} (2025: ${f(PLAN_META.baseline_2025.confirmed_cash_inr)} cash confirmed)`,
+      model_base_now: `${f(m.collected)} collected, ${f(m.gross_signed)} signed, ${m.deals.toFixed(1)} deals, ${Math.round(m.hours)} team hours; demand ${m.demand_nonlocal.toFixed(1)} non-local sponsors vs ${m.slots_nonlocal} slots`,
+      team_capacity: `${db.team.length} people × ${db.team[0]?.weekly_hours} h/week ≈ ${Math.round(db.team.reduce((a, t) => a + (+t.weekly_hours || 0), 0) * 15.4)} h over the selling window`,
+      strategies_in_priority_order: [...db.strategies].sort((a, b) => a.rank - b.rank).map(s => { const d = br.find(r => r.id === s.id);
+        return `#${s.rank} ${s.id} ${s.name} | RICE ${s.rice?.score} | adds ${f(d?.delta)} cash (base, marginal) | owner ${S.teamById[s.owner_id]?.name} | budget ${f(s.budget_inr?.base)} | spend ${f(s.spend_inr || 0)} | status ${s.status} | scale if: ${s.scale_if} | stop if: ${s.stop_if}`; }),
+      bridge_base: `BAU ${f(br[0].collected)} → ` + br.slice(1).map(r => `${r.id} +${f(r.delta)}`).join(' → ') + ` = ${f(br.at(-1).collected)}`,
+      sensitivity_top: sens.ranked_by_downside.slice(0, 6).map(x => `${x.assumption} (now ${x.base_value}, tested ${x.tested}): ${x.if_lower} / +${x.if_higher}`).concat([`${sens.timing.assumption}: ${sens.timing.impact}`]),
+    },
     team: db.team.map(t => `${t.id} ${t.name} (${t.role})`),
     data_cannot_answer: DATA_DICTIONARY.not_in_data,
   };
