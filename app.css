@@ -149,3 +149,6 @@ table.bets{width:100%;border-collapse:collapse;font-size:13.5px} .bets td{paddin
 .due{font-size:12px;font-weight:600;color:var(--ink-2);background:#f1f0ec;border-radius:6px;padding:2px 7px;white-space:nowrap} .due.late{background:var(--crit-bg);color:var(--crit-ink)}
 .strat{border-color:var(--line)} .strat .rk{background:#2a1f4a}
 .funnel-row .bar{background:#f1f0ec} .col{background:#f1f0ec}
+.meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px} .meta span{font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;background:#f1f0ec;color:var(--ink-2)}
+.meta .conf.high{background:#e7f7ea;color:#006c10} .meta .conf.medium{background:#fff6dd;color:#8a5a00} .meta .conf.low{background:#fdecec;color:#b3261e}
+.meta .chk{background:#eef5fb;color:#1f5f8b} .meta .chk.warn{background:#fff0e8;color:#a3420f} .meta .gap{background:#f3f0fa;color:#5b4a9c}

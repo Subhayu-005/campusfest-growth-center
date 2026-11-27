@@ -13,7 +13,7 @@ export const TOOL_DECLARATIONS = [
   { name: 'get_bottlenecks', description: 'Leaks and stalls: qualified brands with no opportunity/proposal (days waiting), negotiations older than the clock, open opportunities on unqualified brands, stage conversion, owner load.', parameters: { type: 'OBJECT', properties: { as_of: ASOF } } },
   { name: 'get_alerts', description: 'Run the scale/change/stop decision rules at a date and return fired alerts with evidence and a suggested task.', parameters: { type: 'OBJECT', properties: { as_of: ASOF } } },
   { name: 'get_trend', description: 'Weekly series from the season start to the date: touches (cold vs warm/inbound), meetings, cumulative confirmed count and value, expected pace.', parameters: { type: 'OBJECT', properties: { as_of: ASOF } } },
-  { name: 'query_records', description: 'Flexible query over one table for questions the other tools do not cover. Filter, group, aggregate, sort. Tables: opportunities (current stage/value as of date, with derived fields), brands (current qualification), interactions, contacts, campaigns, qualification_history, opportunity_history, activations, targets, tasks, team, payments, decisions, strategies.', parameters: { type: 'OBJECT', properties: {
+  { name: 'query_records', description: 'Record-level query over one table, ONLY for questions the DATA SNAPSHOT cannot answer. Opportunities fields: opportunity_id, brand_name, stage (prospecting|contacted|proposal_sent|negotiating|partner_confirmed|lost|withdrawn), value_inr, support_type (cash|in_kind), owner_name, originating_campaign_name, channel_group, industry, brand_status, days_in_stage, confirmed_at. Brands fields: brand_name, industry, status, qualified_since. Filter, group, aggregate, sort. Tables: opportunities (current stage/value as of date, with derived fields), brands (current qualification), interactions, contacts, campaigns, qualification_history, opportunity_history, activations, targets, tasks, team, payments, decisions, strategies.', parameters: { type: 'OBJECT', properties: {
     table: T('STRING', 'Table name', { enum: ['opportunities', 'brands', 'interactions', 'contacts', 'campaigns', 'qualification_history', 'opportunity_history', 'activations', 'targets', 'tasks', 'team', 'payments', 'decisions', 'strategies'] }),
     as_of: ASOF,
     filters: T('ARRAY', 'AND-combined filters', { items: { type: 'OBJECT', properties: { field: T('STRING', 'Field name'), op: T('STRING', 'eq, neq, gt, gte, lt, lte, in, contains, is_null, not_null', { enum: ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'contains', 'is_null', 'not_null'] }), value: T('STRING', 'Value (numbers as text; for "in" a comma-separated list)') }, required: ['field', 'op'] } }),
@@ -128,23 +128,41 @@ function agg(rows, metric = 'count', field) {
     default: return rows.length;
   }
 }
+const ALIASES = {
+  opportunities: { status: 'stage', name: 'brand_name', brand: 'brand_name', type: 'support_type', id: 'opportunity_id', value: 'value_inr', owner: 'owner_name', campaign: 'originating_campaign_name', campaign_id: 'sponsor_campaign_id', group: 'channel_group', channel: 'channel_group' },
+  brands: { name: 'brand_name', brand: 'brand_name', qualification_status: 'status', id: 'brand_id', owner: 'owner_name', campaign_id: 'qual_campaign_id' },
+  interactions: { type: 'event_type', event: 'event_type', brand: 'brand_name', campaign: 'campaign_name', date: 'occurred_at', id: 'interaction_id' },
+  campaigns: { name: 'campaign_name', id: 'sponsor_campaign_id', owner: 'owner_name', group: 'channel_group' },
+  tasks: { owner: 'owner_id', due: 'due_date', strategy: 'strategy_id' },
+  qualification_history: { status: 'qualification_status', brand: 'brand_name', date: 'effective_at' },
+  opportunity_history: { status: 'stage', brand: 'brand_name', date: 'effective_at' },
+  contacts: { name: 'contact_name', brand: 'brand_name', title: 'job_title' },
+};
+const VALUE_ALIASES = { confirmed: 'partner_confirmed', won: 'partner_confirmed', signed: 'partner_confirmed', proposal: 'proposal_sent', negotiation: 'negotiating', inkind: 'in_kind', 'in-kind': 'in_kind' };
 export function queryRecords(S, a) {
   const all = viewRows(S, a.table); if (!all) return { error: `Unknown table ${a.table}` };
-  const sample = all[0] || {};
-  for (const f of a.filters || []) if (all.length && !(f.field in sample) && !all.some(r => f.field in r)) return { error: `Field "${f.field}" does not exist in ${a.table}. Available: ${Object.keys(sample).filter(k => !k.startsWith('_')).join(', ')}` };
-  const rows = all.filter(r => (a.filters || []).every(f => test(r, f)));
+  const fieldsAvail = [...new Set(all.slice(0, 50).flatMap(r => Object.keys(r)))].filter(k => !k.startsWith('_') && k !== 'versions');
+  const al = ALIASES[a.table] || {}, fix = f => (f == null ? f : fieldsAvail.includes(f) ? f : al[f] && fieldsAvail.includes(al[f]) ? al[f] : f);
+  const bad = [];
+  const filters = (a.filters || []).map(x => { const field = fix(x.field); if (!fieldsAvail.includes(field)) bad.push(x.field); const v = String(x.value ?? '').toLowerCase(); return { ...x, field, value: VALUE_ALIASES[v] || x.value }; });
+  const group_by = fix(a.group_by), metric_field = fix(a.metric_field), sort_by = a.sort_by === 'metric' ? 'metric' : fix(a.sort_by);
+  if (a.group_by && !fieldsAvail.includes(group_by)) bad.push(a.group_by);
+  if (a.metric_field && !fieldsAvail.includes(metric_field)) bad.push(a.metric_field);
+  if (bad.length) return { error: `Unknown field(s) ${bad.join(', ')} in ${a.table}. Valid fields: ${fieldsAvail.join(', ')}` };
+  const rows = all.filter(r => filters.every(f => test(r, f)));
   const limit = Math.min(a.limit || 25, 100), metric = a.metric || 'count';
-  if (a.group_by) {
-    const g = {}; for (const r of rows) (g[r[a.group_by] ?? '(blank)'] ||= []).push(r);
-    let out = Object.entries(g).map(([k, rs]) => ({ [a.group_by]: k, metric: agg(rs, metric, a.metric_field), rows: rs.length }));
+  if (group_by) {
+    const g = {}; for (const r of rows) (g[r[group_by] ?? '(blank)'] ||= []).push(r);
+    let out = Object.entries(g).map(([k, rs]) => ({ [group_by]: k, metric: agg(rs, metric, metric_field), rows: rs.length }));
     out.sort((x, y) => (a.sort_dir === 'asc' ? 1 : -1) * ((x.metric ?? 0) - (y.metric ?? 0)));
-    return { table: a.table, as_of: S.asOf, matched_rows: rows.length, metric: `${metric}${a.metric_field ? '(' + a.metric_field + ')' : ''}`, groups: out.slice(0, limit) };
+    return { table: a.table, as_of: S.asOf, matched_rows: rows.length, metric: `${metric}${metric_field ? '(' + metric_field + ')' : ''}`, groups: out.slice(0, limit) };
   }
   let rs = rows;
-  if (a.sort_by) rs = [...rs].sort((x, y) => { const p = x[a.sort_by], q = y[a.sort_by]; const c = typeof p === 'number' && typeof q === 'number' ? p - q : String(p ?? '').localeCompare(String(q ?? '')); return a.sort_dir === 'asc' ? c : -c; });
-  const fields = a.fields?.length ? a.fields : (KEY_FIELDS[a.table] || Object.keys(sample).filter(k => !k.startsWith('_')).slice(0, 10));
-  return { table: a.table, as_of: S.asOf, matched_rows: rows.length, ...(a.metric_field || metric !== 'count' ? { metric: `${metric}(${a.metric_field || ''})`, value: agg(rows, metric, a.metric_field) } : {}),
-    rows: rs.slice(0, limit).map(r => Object.fromEntries(fields.map(f => [f, r[f]]))), truncated: rows.length > limit };
+  if (sort_by && sort_by !== 'metric') rs = [...rs].sort((x, y) => { const p = x[sort_by], q = y[sort_by]; const c = typeof p === 'number' && typeof q === 'number' ? p - q : String(p ?? '').localeCompare(String(q ?? '')); return a.sort_dir === 'asc' ? c : -c; });
+  const req = (a.fields || []).map(fix).filter(f => fieldsAvail.includes(f));
+  const fields = [...new Set([...(KEY_FIELDS[a.table] || fieldsAvail.slice(0, 10)), ...req])];
+  return { table: a.table, as_of: S.asOf, matched_rows: rows.length, ...(metric_field || metric !== 'count' ? { metric: `${metric}(${metric_field || ''})`, value: agg(rows, metric, metric_field) } : {}),
+    rows: rs.slice(0, limit).map(r => Object.fromEntries(fields.map(f => [f, r[f]]))), truncated: rows.length > limit, valid_fields: fieldsAvail };
 }
 
 export const DATA_DICTIONARY = {
@@ -187,6 +205,27 @@ export function executeTool(name, args, ctx) {
     case 'plan_sensitivity': { const S = snap(); return { label: 'PLAN MODEL SENSITIVITY (assumptions)', scenario: args.scenario || 'base', ...planSensitivity(E.planParams(S, args.scenario || 'base')) }; }
     case 'calculate': try { return { expression: args.expression, result: calculate(args.expression) }; } catch (e) { return { error: e.message }; }
     case 'get_data_dictionary': return DATA_DICTIONARY;
+    case 'deal_detail': { const S = snap(args.as_of); const q = String(args.query || '').toLowerCase().trim();
+      const opps = S.opps.filter(o => o.opportunity_id.toLowerCase() === q || o.brand_name.toLowerCase().includes(q));
+      const brands = S.brands.filter(b => b.brand_name.toLowerCase().includes(q) || b.brand_id.toLowerCase() === q);
+      if (!opps.length && !brands.length) return { error: `No brand or opportunity matching "${args.query}". Try the exact brand name.` };
+      const ids = new Set([...opps.map(o => o.brand_id), ...brands.map(b => b.brand_id)]);
+      return { as_of: S.asOf,
+        brands: brands.slice(0, 5).map(b => ({ brand: b.brand_name, industry: b.industry, qualification: b.status, reason: b.status_reason, qualified_since: b.qualified_since, source_campaign: S.campById[b.qual_campaign_id]?.campaign_name || null })),
+        opportunities: opps.slice(0, 6).map(o => ({ id: o.opportunity_id, brand: o.brand_name, stage: o.stage, value: fmtL(o.value_inr), support_type: o.support_type, owner: o.owner_name, source_campaign: o.originating_campaign_name, created: o.created_at?.slice(0, 10), confirmed_at: o.confirmed_at, days_in_stage: o.days_in_stage, brand_status: o.brand_status,
+          stage_history: S.db.opportunity_history.filter(h => h.opportunity_id === o.opportunity_id && E.ts(h.effective_at) <= S.cut).sort((a, b) => E.ts(a.effective_at) - E.ts(b.effective_at)).map(h => `${h.effective_at.slice(0, 10)} ${h.stage} ${fmtL(h.stage === 'partner_confirmed' ? h.confirmed_value_inr : h.proposed_value_inr)}`) })),
+        payments: S.db.payments.filter(p => opps.some(o => o.opportunity_id === p.opportunity_id)),
+        recent_interactions: S.interactions.filter(i => ids.has(i.brand_id)).sort((a, b) => E.ts(b.occurred_at) - E.ts(a.occurred_at)).slice(0, 10).map(i => `${i.occurred_at.slice(0, 10)} ${i.campaign_name}: ${i.event_type} (${i.outcome}) ${i.contact_name || ''}`),
+        activations: S.db.activations.filter(a => ids.has(a.brand_id)).map(a => `${a.brand_name} → ${a.attendee_campaign_name}: ${a.activation_note}`),
+        note: 'No loss reasons, tiers or contract terms exist in the data.' }; }
+    case 'compare_dates': { const a = snap(args.from), b = snap(args.to), oa = E.overview(a), ob = E.overview(b);
+      const keys = ['confirmed_partnerships', 'confirmed_value_inr', 'confirmed_cash_inr', 'qualified_brands', 'open_opportunities', 'open_pipeline_inr', 'weighted_pipeline_inr', 'modelled_cash_collected_inr'];
+      const ka = Object.fromEntries(E.campaignKpis(a).map(c => [c.campaign_id, c])), kb = E.campaignKpis(b);
+      const newWins = b.opps.filter(o => o.is_won && !(a.oppById[o.opportunity_id]?.is_won));
+      return { from: a.asOf, to: b.asOf, goal_from: `${oa.confirmed_goal} (${oa.target_version})`, goal_to: `${ob.confirmed_goal} (${ob.target_version})`,
+        change: Object.fromEntries(keys.map(k => [k, { from: oa[k], to: ob[k], change: (ob[k] ?? 0) - (oa[k] ?? 0) }])),
+        by_campaign: kb.map(c => ({ campaign: c.campaign, touches_added: c.touches - (ka[c.campaign_id]?.touches || 0), wins_added: c.confirmed - (ka[c.campaign_id]?.confirmed || 0), value_added: fmtL(c.confirmed_value_inr - (ka[c.campaign_id]?.confirmed_value_inr || 0)) })),
+        new_confirmed_deals: newWins.map(o => `${o.brand_name} ${fmtL(o.value_inr)} (${o.originating_campaign_name}) on ${o.confirmed_at}`) }; }
     case 'list_tasks': { const S = snap(); const today = E.fmtDate(ctx.now); let t = db.tasks;
       if (args.status === 'open') t = t.filter(x => x.status !== 'done'); else if (args.status === 'overdue') t = t.filter(x => x.status !== 'done' && x.due_date < today); else if (args.status) t = t.filter(x => x.status === args.status);
       if (args.owner_id) t = t.filter(x => x.owner_id === args.owner_id); if (args.strategy_id) t = t.filter(x => x.strategy_id === args.strategy_id);
@@ -197,7 +236,7 @@ export function executeTool(name, args, ctx) {
   }
 }
 
-export function systemPrompt({ asOf, now, pack }) {
+export function systemPrompt({ asOf, now }) {
   return `You are the AI Growth Analyst inside the CampusFest Sponsorship Growth Center. You work for the sponsorship team; their objective is to maximise sponsorship CASH COLLECTED before the festival.
 
 WHAT EXISTS
@@ -215,8 +254,7 @@ HOW TO ANSWER
 7. Follow-ups refer to the conversation so far ("it", "that campaign", "those brands").
 8. Format: first line = the direct answer in one or two sentences. Then 2–6 short bullets with the numbers. Use a small table only when comparing 3+ items. End with one line "Data: …" (and "Assumption: …" if any). Money as ₹ with lakh, e.g. ₹7.85L; counts with denominators, e.g. 8 of 9. No filler, no generic marketing advice.
 
-DATA SNAPSHOT (JSON, live):
-${JSON.stringify(pack)}`;
+The DATA SNAPSHOT is attached to the user's latest message. Read it first; most answers are already in it (e.g. top_confirmed_deals, by_industry, by_owner, channel_groups, campaigns, bottlenecks, plan_2027_ASSUMPTIONS).`;
 }
 
 // ---------- live data snapshot injected into every chat turn ----------
@@ -228,11 +266,12 @@ export function contextPack(db, asOf, now = Date.now()) {
   const won = S.opps.filter(o => o.is_won), late = won.filter(o => o.days_before_event_signed < 21).reduce((a, o) => a + o.value_inr, 0);
   const tasks = db.tasks.filter(t => t.status !== 'done');
   const P = E.planParams(S, 'base'), m = runPlanModel(P), br = planBridge(P), sens = planSensitivity(P);
+  const totT = k.reduce((a, x) => a + x.touches, 0);
   const grp = g => { const c = k.filter(x => x.channel_group === g), sum = f2 => c.reduce((a, x) => a + (x[f2] || 0), 0);
     const w = sum('confirmed'), l = sum('lost_or_withdrawn'), t = sum('touches');
     return { campaigns: c.map(x => x.campaign).join(', '), touches: t, brands_reached: sum('brands_reached'), meetings_held: sum('meetings_held'), qualified_brands: sum('qualified_brands'),
       opportunities: sum('opportunities'), proposals: sum('proposals'), won: w, lost_or_withdrawn: l, win_rate_of_closed: pc(w + l ? w / (w + l) : null),
-      confirmed_value: f(sum('confirmed_value_inr')), open_pipeline: f(sum('open_pipeline_inr')), touches_per_win: w ? Math.round(t / w * 10) / 10 : 'no wins' }; };
+      confirmed_value: f(sum('confirmed_value_inr')), share_of_all_touches: pc(totT ? t / totT : 0), share_of_confirmed_value: pc(ov.confirmed_value_inr ? sum('confirmed_value_inr') / ov.confirmed_value_inr : 0), open_pipeline: f(sum('open_pipeline_inr')), touches_per_win: w ? Math.round(t / w * 10) / 10 : 'no wins' }; };
   return {
     READ_ME: 'All numbers are computed from the live records. Copy figures exactly as written (already formatted). Money fields ending _inr are rupees; formatted twins are given.',
     snapshot_date: S.asOf, today, days_to_2025_festival: ov.days_to_event, edits_on_top_of_original_data: (db._changes || 0),
@@ -241,12 +280,13 @@ export function contextPack(db, asOf, now = Date.now()) {
       confirmed_value: `${f(ov.confirmed_value_inr)} total = ${f(ov.confirmed_cash_inr)} cash (${won.filter(o => o.support_type === 'cash').length} deals) + ${f(ov.confirmed_inkind_inr)} in-kind (${won.filter(o => o.support_type !== 'cash').length} deals)`,
       qualified_brands: `${ov.qualified_brands} of ${ov.qualified_goal} goal (${pc(ov.qualified_vs_goal)}); ${S.brands.length} brands researched`,
       open_pipeline: `${ov.open_opportunities} open deals worth ${f(ov.open_pipeline_inr)}; probability-weighted ${f(ov.weighted_pipeline_inr)} (assumption: stage probabilities)`,
-      win_rate_of_closed_deals: pc(ov.win_rate_closed), average_deal: f(ov.avg_deal_inr), median_days_opportunity_to_confirmed: ov.median_days_to_confirm,
+      win_rate_of_closed_deals: pc(ov.win_rate_closed), average_deal: `${f(ov.avg_deal_inr)} (₹${ov.avg_deal_inr?.toLocaleString('en-IN')})`, median_days_opportunity_to_confirmed: ov.median_days_to_confirm,
       pace: `${ov.confirmed_partnerships} confirmed vs ${ov.pace_expected_confirmed} expected on the plan curve at this date`,
       signed_in_last_3_weeks_before_festival: `${f(late)} (${pc(ov.confirmed_value_inr ? late / ov.confirmed_value_inr : 0)} of confirmed value)`,
       cash_collected: ov.payments_recorded ? `${f(ov.cash_received_recorded_inr)} recorded as received (${ov.payments_recorded} payment records)` : `UNKNOWN — no payment records. Modelled estimate ${f(ov.modelled_cash_collected_inr)} (assumption: collection by signing date)`,
     },
-    channel_groups: { warm: grp('warm'), inbound: grp('inbound'), cold: grp('cold') },
+    channel_groups: { warm: grp('warm'), inbound: grp('inbound'), cold: grp('cold'), warm_plus_inbound_combined: (() => { const w = grp('warm'), n = grp('inbound'); const t = w.touches + n.touches, won = w.won + n.won;
+      return { touches: t, share_of_all_touches: pc(totT ? t / totT : 0), won, share_of_confirmed_value: pc(ov.confirmed_value_inr ? (ov.confirmed_value_inr - k.filter(x => x.channel_group === 'cold').reduce((a, x) => a + x.confirmed_value_inr, 0)) / ov.confirmed_value_inr : 0), touches_per_win: won ? Math.round(t / won * 10) / 10 : null }; })() },
     campaigns: k.map(c => ({ id: c.campaign_id, name: c.campaign, group: c.channel_group, owner: c.owner, status: c.status, touches: c.touches, brands: c.brands_reached,
       replies: c.replies, reply_rate: pc(c.reply_rate), meetings_held: c.meetings_held, meeting_rate_per_touch: pc(c.meeting_rate), qualified: c.qualified_brands, qualified_with_opp: c.qualified_with_opportunity,
       opps: c.opportunities, proposals: c.proposals, won: c.confirmed, lost_or_withdrawn: c.lost_or_withdrawn, win_rate_of_closed: pc(c.win_rate_closed), value: f(c.confirmed_value_inr),
