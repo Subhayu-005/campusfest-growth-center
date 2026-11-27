@@ -1,0 +1,21 @@
+import seed from '../lib/seed.js'; import * as E from '../lib/engine.js'; import { executeTool } from '../lib/tools.js';
+const db = E.buildDb(seed, []), ctx = { db, asOf: '2025-04-11', now: Date.now(), proposals: [] }, S = E.snapshot(db, '2025-04-11'), ov = E.overview(S), L = x => (x / 1e5).toFixed(2) + 'L';
+const won = S.opps.filter(o => o.is_won); const big = [...won].sort((a, b) => b.value_inr - a.value_inr);
+console.log('confirmed', ov.confirmed_partnerships, L(ov.confirmed_value_inr), 'cash', L(ov.confirmed_cash_inr), 'inkind', L(ov.confirmed_inkind_inr), 'avg', ov.avg_deal_inr, 'median days', ov.median_days_to_confirm);
+console.log('largest', big.slice(0, 3).map(o => o.brand_name + ' ' + o.value_inr + ' ' + o.originating_campaign_name));
+const m1 = E.overview(E.snapshot(db, '2025-03-01')); console.log('1 Mar', m1.confirmed_partnerships, L(m1.confirmed_value_inr), 'goal', m1.confirmed_goal, m1.target_version, 'qualified', m1.qualified_brands);
+console.log('by industry', E.groupKpis(S, 'industry').map(r => r.industry + ' ' + r.confirmed + ' ' + L(r.confirmed_value_inr)).join(' | '));
+console.log('by owner', E.groupKpis(S, 'owner').map(r => r.owner + ' ' + r.confirmed + ' ' + L(r.confirmed_value_inr) + ' open ' + r.open).join(' | '));
+const b = E.bottlenecks(S); console.log('touches by owner', JSON.stringify(b.touches_by_owner));
+console.log('stale', b.stale_negotiations.map(x => x.brand + ' ' + x.days_in_stage + 'd ' + x.value_inr).join('; '));
+console.log('lost/withdrawn', S.opps.filter(o => o.is_closed_lost).map(o => o.brand_name + ' ' + o.stage + ' ' + o.originating_campaign_name).join('; '));
+console.log('modelled cash', ov.modelled_cash_collected_inr, 'projected collected', ov.projected_cash_collected_inr, 'weighted', ov.weighted_pipeline_inr);
+console.log('activations', db.activations.map(a => a.brand_name + '→' + a.attendee_campaign_name).join('; '));
+const fb = executeTool('query_records', { table: 'interactions', filters: [{ field: 'event_type', op: 'eq', value: 'opt_out' }], group_by: 'campaign_name' }, ctx); console.log('opt outs', JSON.stringify(fb.groups));
+const r = executeTool('run_plan_scenario', { scenario: 'base', overrides_json: '{"sign_warm":0.55}' }, ctx); console.log('warm55', r.after.collected_inr, r.delta_collected_inr);
+const r2 = executeTool('run_plan_scenario', { scenario: 'base', strategies_off: ['S4'] }, ctx); console.log('no S4', r2.after.collected_inr, r2.delta_collected_inr);
+const r3 = executeTool('run_plan_scenario', { scenario: 'base', overrides_json: '{"slots":{"assoc":7,"act":6}}' }, ctx); console.log('fewer slots', r3.after.collected_inr, r3.delta_collected_inr);
+// changed data test: confirm O028
+const db2 = E.buildDb(seed, [{ table: 'opportunity_history', record_id: 'T1', data: { history_id: 'T1', opportunity_id: 'O028', brand_id: 'A027', brand_name: 'Cedar Pantry', stage: 'partner_confirmed', proposed_value_inr: 110000, confirmed_value_inr: 110000, owner_id: 'T01', owner_name: 'Riya Kapoor', effective_at: '2025-04-11T20:00:00+05:30' } }]);
+const o2 = E.overview(E.snapshot(db2, '2025-04-11')); console.log('after O028 confirm', o2.confirmed_partnerships, L(o2.confirmed_value_inr), 'LinkedIn value', L(E.campaignKpis(E.snapshot(db2, '2025-04-11')).find(c => c.campaign_id === 'SC03').confirmed_value_inr));
+console.log('O028 brand', S.oppById.O028.brand_id);
