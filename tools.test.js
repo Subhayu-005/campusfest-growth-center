@@ -11,8 +11,4 @@ show('query_records', { table: 'opportunities', filters: [{ field: 'is_won', op:
 show('query_records', { table: 'brands', filters: [{ field: 'statuz', op: 'eq', value: 'x' }] });
 show('get_plan_2027', {}); show('run_plan_scenario', { scenario: 'base', overrides_json: '{"sign_warm":0.55}', strategies_off: ['S5'] });
 show('list_tasks', { status: 'open' }); show('get_campaign_performance', { group_by: 'industry' });
-// Mock LLM to verify the function-calling loop plumbing end to end
-let n = 0; const mock = async body => { n++; if (n === 1) return { ok: true, json: { candidates: [{ content: { role: 'model', parts: [{ functionCall: { name: 'get_overview', args: {} }, thoughtSignature: 'abc' }, { functionCall: { name: 'calculate', args: { expression: '24/28' } } }] } }] } };
-  const last = body.contents.at(-1); if (n === 2) return { ok: true, json: { candidates: [{ content: { role: 'model', parts: [{ functionCall: { name: 'propose_actions', args: { actions: [{ type: 'create_task', title: 'x', rationale: 'y' }] } } }] } }] } };
-  return { ok: true, json: { candidates: [{ content: { role: 'model', parts: [{ text: 'Got ' + JSON.stringify(last.parts[0].functionResponse.response).slice(0, 80) }] } }] } }; };
-console.log(await runAnalyst({ messages: [{ role: 'user', text: 'hi' }], asOf: '2025-04-11', db, llm: mock }));
+// The analyst pipeline (plan → execute → write → verify) is tested end to end in test/analyst.test.mjs.

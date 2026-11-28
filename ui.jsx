@@ -7,7 +7,7 @@ export const P = (x, d = 0) => (x == null || isNaN(x) ? '—' : (x * 100).toFixe
 export const N = x => (x == null ? '—' : Number(x).toLocaleString('en-IN'));
 export const dt = s => (s ? new Date(s.length === 10 ? s + 'T12:00:00+05:30' : s).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'Asia/Kolkata' }) : '—');
 export const STAGE_LABEL = { prospecting: 'Prospecting', contacted: 'Contacted', proposal_sent: 'Proposal sent', negotiating: 'Negotiating', partner_confirmed: 'Confirmed', lost: 'Lost', withdrawn: 'Withdrawn' };
-export const GROUP_COLOR = { warm: 'var(--s1)', inbound: 'var(--s2)', cold: 'var(--cold)', plan: 'var(--s7)' };
+export const GROUP_COLOR = { warm: '#2f9e5b', inbound: 'var(--s2)', cold: 'var(--cold)', plan: 'var(--s7)' };
 export const GROUP_LABEL = { warm: 'Warm', inbound: 'Inbound', cold: 'Cold', plan: 'New (2027)' };
 
 const VICON = { SCALE: LuTrendingUp, STOP: LuOctagonX, CHANGE: LuRefreshCw, WATCH: LuEye, INFO: LuInfo };

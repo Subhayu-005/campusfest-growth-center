@@ -1,1 +1,6 @@
-{"type":"module"}
+{
+  "type": "module",
+  "private": true,
+  "scripts": { "build": "node tools/build.mjs", "test": "node test/engine.test.js && node test/tools.test.js && node test/analyst.test.mjs" },
+  "devDependencies": { "esbuild": "^0.24.0", "react": "^19.0.0", "react-dom": "^19.0.0", "react-icons": "^5.3.0" }
+}

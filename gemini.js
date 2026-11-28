@@ -137,7 +137,15 @@ const WRITE_SCHEMA = { type: 'OBJECT', properties: {
   data_gap: { type: 'STRING', description: 'What the data cannot answer for this question, or empty' },
 }, required: ['answer', 'actions', 'confidence'] };
 
-function writerPrompt(asOf, today) {
+function calendar(now) {
+  const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], out = [];
+  const base = new Date(now + 5.5 * 3600e3); // IST
+  for (let i = 0; i <= 14; i++) { const d = new Date(base.getTime() + i * 864e5); out.push(`${d.toISOString().slice(0, 10)} ${days[d.getUTCDay()]}${i === 0 ? ' (today)' : i === 1 ? ' (tomorrow)' : ''}`); }
+  const dow = base.getUTCDay(), nextFri = (5 - dow + 7) % 7 || 7;
+  return out.join(', ') + `. "Next <weekday>" = the first such day after today (next Friday = ${new Date(base.getTime() + nextFri * 864e5).toISOString().slice(0, 10)}). "End of week" = the coming Sunday. No date given → 3 days from today.`;
+}
+
+function writerPrompt(asOf, today, now = Date.now()) {
   return `You are the AI Growth Analyst for the CampusFest sponsorship team. Goal of the team: maximise sponsorship CASH COLLECTED before the festival.
 You receive the user's question, the conversation, a live DATA SNAPSHOT (selected date ${asOf}) and EVIDENCE (results of data requests run just now). Real today: ${today}.
 Write the answer as JSON {answer, actions, confidence, data_gap}.
@@ -150,8 +158,12 @@ RULES FOR answer (markdown):
 6. Recommendations: concrete — what, who (team member name), by when, expected effect, and the rule/evidence behind it. 2025 campaigns are finished; frame recommendations as lessons for the 2027 plan or as actions in the app.
 7. Diagnose, do not just list: say what is driving the result (e.g. channel mix, proposal leaks, late signing, stalled negotiations).
 8. Be concise: under 170 words unless the user asks for detail. No generic marketing advice.
-RULES FOR actions: only when the user asks to create/update/log something, or clearly agrees to a recommendation. Use team ids T01 Riya Kapoor, T02 Kabir Shah, T03 Meera Iyer, T04 Arjun Verma, T05 Nisha Rao, T06 Shaurya Raghaw; campaign ids SC01–SC06; strategy ids S1–S5. Due dates on or after ${today}. Tell the user in the answer that the action is waiting for their confirmation below — never say it was saved.
-confidence: high if every number is in the evidence; medium if partly modelled; low if the data is thin.`;
+9. Name groups as groups: the channel_groups totals belong to a group of campaigns (e.g. "the warm group — Warm Partner Introductions and Creator Network Referrals — won 17"), never to one campaign.
+10. "Assumption:" line only if the answer actually used a plan assumption, stage probability or the modelled cash estimate; otherwise omit it.
+11. If the user is asking for an action (create/update/log), the answer is 1–2 lines: what you prepared and that it awaits confirmation below. No re-analysis.
+RULES FOR actions: only when the user asks to create/update/log something, or clearly agrees to a recommendation. Always fill due_date (YYYY-MM-DD) using this calendar: ${calendar(now)} Use the owner the user names (Kabir = T02, Riya = T01, Meera = T03, Arjun = T04, Nisha = T05, Shubhayu = T06). Use team ids T01 Riya Kapoor, T02 Kabir Shah, T03 Meera Iyer, T04 Arjun Verma, T05 Nisha Rao, T06 Shubhayu Paul; campaign ids SC01–SC06; strategy ids S1–S5. Due dates on or after ${today}. Tell the user in the answer that the action is waiting for their confirmation below — never say it was saved.
+confidence: high if every number is in the evidence; medium if partly modelled; low if the data is thin.
+data_gap: empty string unless the question asks for something the data does not contain.`;
 }
 
 // ---------------------------------------------------------------- 4. verifier
@@ -211,7 +223,7 @@ export async function runAnalyst({ messages, asOf, db, now = Date.now(), llm }) 
 
   // 3. write
   const wUser = `CONVERSATION SO FAR:\n${convo}\n\nDATA SNAPSHOT (selected date ${asOf}):\n${snap}\n\nEVIDENCE (data requests run for this question${effAsOf !== asOf ? `, date ${effAsOf}` : ''}):\n${JSON.stringify(results)}\n\nQUESTION: ${question}${plan.wants_action ? '\n(The user wants an action: include it in actions.)' : ''}`;
-  let w = await generate({ system: writerPrompt(asOf, today), user: wUser, schema: WRITE_SCHEMA, maxMs: 26000 });
+  let w = await generate({ system: writerPrompt(asOf, today, now), user: wUser, schema: WRITE_SCHEMA, maxMs: 26000 });
   if (!w.ok) {
     if (w.status === 429) return { reply: 'The AI quota is used up for this minute (Gemini free tier). Please retry in about a minute.', error: true, trace, proposals: [], model: w.model };
     return { reply: evidenceDigest(pack, results), error: false, degraded: true, trace, proposals: [], model: w.model || model };
@@ -222,11 +234,12 @@ export async function runAnalyst({ messages, asOf, db, now = Date.now(), llm }) 
   // 4. verify figures; one repair pass if something is not grounded
   let unverified = verifyFigures(String(out.answer || ''), evidence);
   if (unverified.length && Date.now() - start < 30000) {
-    const fix = await generate({ system: writerPrompt(asOf, today), user: wUser + `\n\nYOUR PREVIOUS ANSWER:\n${JSON.stringify(out)}\n\nThese figures in it are NOT in the snapshot or evidence: ${unverified.join(', ')}. Rewrite the answer using only figures that appear in the snapshot/evidence (copy them exactly). If a needed figure is missing, say it is not available instead of estimating.`, schema: WRITE_SCHEMA, maxMs: 18000 });
+    const fix = await generate({ system: writerPrompt(asOf, today, now), user: wUser + `\n\nYOUR PREVIOUS ANSWER:\n${JSON.stringify(out)}\n\nThese figures in it are NOT in the snapshot or evidence: ${unverified.join(', ')}. Rewrite the answer using only figures that appear in the snapshot/evidence (copy them exactly). If a needed figure is missing, say it is not available instead of estimating.`, schema: WRITE_SCHEMA, maxMs: 18000 });
     if (fix.ok) { const o2 = parseJson(fix.text); if (o2?.answer) { const u2 = verifyFigures(o2.answer, evidence); if (u2.length <= unverified.length) { out = o2; unverified = u2; } } }
   }
   let reply = String(out.answer || '').trim();
   if (unverified.length) { reply += `\n\n⚠ Check: ${unverified.join(', ')} could not be matched to the data — treat as approximate.`; if (out.confidence === 'high') out.confidence = 'medium'; }
   const proposals = (out.actions || []).filter(a => a && a.type).slice(0, 5).map((a, i) => ({ ...a, proposal_id: `P${Date.now().toString(36)}${i}` }));
-  return { reply, trace, proposals, model, confidence: out.confidence, data_gap: out.data_gap || '', checks: { unverified, ms: Date.now() - start, plan: plan.intent } };
+  const gap = String(out.data_gap || '').trim(), realGap = gap.length > 8 && !/^(none|n\/?a|no (data )?gap|not applicable|nothing)/i.test(gap) ? gap : '';
+  return { reply, trace, proposals, model, confidence: out.confidence, data_gap: realGap, checks: { unverified, ms: Date.now() - start, plan: plan.intent } };
 }

@@ -54,7 +54,7 @@ function NewCampaign({ onClose }) {
     </div></Modal>;
 }
 
-function StrategyCards() {
+export function StrategyCards() {
   const { db, saveRecord, askAI } = useStore();
   const [dec, setDec] = useState(null);
   const tasksBy = id => db.tasks.filter(t => t.strategy_id === id);
@@ -66,7 +66,7 @@ function StrategyCards() {
         <div className="small" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
           <div>Owner: <b>{owner?.name}</b></div><div>Status: <Pill k={s.status === 'stopped' ? 'lost' : s.status}>{s.status}</Pill></div>
           <div>Budget: <b>{Lk(s.budget_inr?.base)}</b> <Tag kind="plan">plan</Tag></div><div>Spend: <b>{Lk(s.spend_inr || 0)}</b></div>
-          <div>+Cash (base): <b>{L(s.incremental_cash_inr?.base)}</b></div><div>RICE: <b>{s.rice?.score}</b> · {s.hours} h</div>
+          <div>+Cash (base): <b>{L(s.incremental_cash_inr?.base)}</b></div><div>Score: <b>{s.rice?.score}</b> · {s.hours} h</div>
         </div>
         <div style={{ margin: '10px 0 4px' }} className="small muted">Tasks {done}/{ts.length} done</div><div className="progress"><i style={{ width: ts.length ? (done / ts.length * 100) + '%' : 0 }} /></div>
         <details className="small" style={{ marginTop: 8 }}><summary style={{ cursor: 'pointer', fontWeight: 600 }}>Thresholds & KPIs</summary>
@@ -101,11 +101,10 @@ export default function Campaigns() {
     { k: 'win_rate_closed', h: 'Win %', r: 1, f: r => P(r.win_rate_closed) }, { k: 'confirmed_value_inr', h: 'Confirmed', r: 1, f: r => <b>{L(r.confirmed_value_inr)}</b> }, { k: 'confirmed_inkind_inr', h: 'of which in-kind', r: 1, f: r => L(r.confirmed_inkind_inr) },
     { k: 'avg_deal_inr', h: 'Avg deal', r: 1, f: r => Lk(r.avg_deal_inr) }, { k: 'open_pipeline_inr', h: 'Open pipe', r: 1, f: r => L(r.open_pipeline_inr) }, { k: 'median_days_to_confirm', h: 'Days to win', r: 1 }];
   return <>
-    <Card title="Acquisition campaigns" hint="Click a campaign to diagnose it, edit budget/owner/status, or log a decision. 2025 source data has no sponsor spend, so budget and spend show n/a until entered."
+    <Card title="How each campaign performed" hint="Click a row for its funnel, settings and decision log. Green = warm, orange = inbound, grey = cold. Budget and spend are blank in the 2025 data; type them in to get cost per deal."
       right={<div className="row"><Seg value={by} onChange={setBy} options={[['campaign', 'Campaign'], ['channel_group', 'Channel'], ['owner', 'Owner'], ['industry', 'Industry']]} /><button className="btn pri" onClick={() => setAdd(true)}><LuPlus />New campaign</button></div>}>
       {by === 'campaign' ? <SortTable cols={cols} rows={k} onRow={r => setSel(r.campaign_id)} initial={{ k: 'confirmed_value_inr', dir: 'desc' }} rowKey="campaign_id" /> : <SortTable cols={gcols} rows={groupKpis(S, by)} initial={{ k: 'confirmed_value_inr', dir: 'desc' }} />}
     </Card>
-    <Card title="2027 strategy portfolio (S1–S5)" hint="Ranked by commercial RICE. Budgets, contributions and thresholds are plan assumptions; status, spend and decisions are live and editable."><StrategyCards /></Card>
     {sel && k.find(x => x.campaign_id === sel) && <CampaignDrawer key={sel} c={k.find(x => x.campaign_id === sel)} onClose={() => setSel(null)} />}{add && <NewCampaign onClose={() => setAdd(false)} />}
   </>;
 }

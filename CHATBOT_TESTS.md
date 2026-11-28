@@ -51,7 +51,7 @@ Expected values come from the same engine the dashboard uses (`node test/groundt
 | Ask | Expected |
 |---|---|
 | If warm close rate is only 55%, what happens to the base target? | ≈₹26.30L (−₹0.87L): inventory still binds, so the loss is small |
-| What if we don't do S4 (tiers & pricing)? | ≈₹25.12L (−₹2.05L) |
+| What if we don't do tiered pricing? | ≈₹25.12L (−₹2.05L) |
 | What if we only have 7 associate and 6 activation slots? | ≈₹23.47L (−₹3.70L) |
 
 ## 8. Follow-ups

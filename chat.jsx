@@ -65,7 +65,7 @@ export default function Chat({ page }) {
     try {
       const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: history.filter(m => m.role !== 'note').map(m => ({ role: m.role, text: m.text })), as_of: asOf, changes: mode === 'local' ? changes : undefined }) });
       const j = await r.json().catch(() => ({ reply: `Server returned ${r.status}. Is the API deployed?`, error: true }));
-      setMsgs(m => [...m, { role: 'assistant', text: j.reply, trace: j.trace, proposals: j.proposals, error: j.error, model: j.model, as_of: asOf }]);
+      setMsgs(m => [...m, { role: 'assistant', text: j.reply, trace: j.trace, proposals: j.proposals, error: j.error, model: j.model, as_of: asOf, confidence: j.confidence, data_gap: j.data_gap, checks: j.checks, degraded: j.degraded }]);
     } catch (e) { setMsgs(m => [...m, { role: 'assistant', text: 'Could not reach the AI service: ' + e.message, error: true }]); }
     setBusy(false);
   };
@@ -83,10 +83,16 @@ export default function Chat({ page }) {
         <div key={i} className={`msg ${m.role === 'user' ? 'u' : 'a'} ${m.error ? 'err' : ''}`}>
           {m.role === 'user' ? m.text : <Markdown text={m.text} />}
           {m.proposals?.map((p, j) => <Proposal key={p.proposal_id || j} p={p} onDone={onDone(i, j)} />)}
-          {m.trace?.length > 0 && <details className="trace"><summary>How I got this: {m.trace.length} tool call{m.trace.length > 1 ? 's' : ''}{m.as_of ? ` · data as of ${m.as_of}` : ''}{m.model ? ` · ${m.model}` : ''}</summary>
-            {m.trace.map((t, j) => <code key={j}>{t.ok ? '✓' : '✗'} {t.tool}({Object.keys(t.args || {}).length ? JSON.stringify(t.args) : ''})</code>)}</details>}
+          {m.role === 'assistant' && !m.error && <div className="meta">
+            {m.confidence && <span className={`conf ${m.confidence}`}>{m.confidence} confidence</span>}
+            {m.checks && <span className={m.checks.unverified?.length ? 'chk warn' : 'chk'}>{m.checks.unverified?.length ? `${m.checks.unverified.length} figure(s) unverified` : 'figures checked against data ✓'}</span>}
+            {m.data_gap && <span className="gap" title={m.data_gap}>data gap noted</span>}</div>}
+          {(m.trace?.length > 0 || m.model) && <details className="trace"><summary>How I got this: live snapshot{m.trace?.length ? ` + ${m.trace.length} data request${m.trace.length > 1 ? 's' : ''}` : ''}{m.as_of ? ` · data as of ${m.as_of}` : ''}{m.checks?.ms ? ` · ${(m.checks.ms / 1000).toFixed(1)}s` : ''}{m.model ? ` · ${m.model}` : ''}</summary>
+            {m.checks?.plan && <code>plan: {m.checks.plan}</code>}
+            {m.trace?.map((t, j) => <code key={j}>{t.ok ? '✓' : '✗'} {t.tool}({Object.keys(t.args || {}).length ? JSON.stringify(t.args) : ''})</code>)}
+            {m.data_gap && <code>data gap: {m.data_gap}</code>}</details>}
         </div>)}
-      {busy && <div className="msg a"><div className="typing"><i /><i /><i /></div><div className="small muted">Querying the records…</div></div>}
+      {busy && <div className="msg a"><div className="typing"><i /><i /><i /></div><div className="small muted">Planning → pulling live data → writing → checking figures…</div></div>}
     </div>
     <div className="chat-in"><textarea value={input} placeholder="Ask the analyst… (Enter to send)" onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
       <button className="btn acc" onClick={() => send()} disabled={busy || !input.trim()}><LuSend /></button></div>

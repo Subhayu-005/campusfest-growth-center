@@ -5,13 +5,14 @@ import { PLAN_META, runPlanModel, planBridge, deepMerge, MODEL_PARAMS } from '..
 import { Card, Kpi, Seg, Tag, L, Lk, P, Verdict } from '../ui.jsx';
 import { Waterfall, BarList } from '../charts.jsx';
 import { LuSave, LuRotateCcw, LuSparkles } from 'react-icons/lu';
+import { StrategyCards } from './campaigns.jsx';
 
 const SLIDERS = [
   { k: 'sign_warm', label: 'Warm close rate (proposal → signed)', min: .3, max: .96, step: .01, pct: true, note: '2025 synthetic: 96%' },
-  { k: 'ren.3', label: 'Renewal sign rate (S1)', min: .2, max: .8, step: .01, pct: true },
-  { k: 'nm.3', label: 'Near-miss revival sign rate (S1)', min: .1, max: .7, step: .01, pct: true },
-  { k: 'sla', label: 'Qualified → proposal with S3', min: .5, max: 1, step: .01, pct: true },
-  { k: 'top.3', label: 'Top-account close rate (S4)', min: 0, max: .6, step: .01, pct: true },
+  { k: 'ren.3', label: 'Renewal sign rate (renew and revive)', min: .2, max: .8, step: .01, pct: true },
+  { k: 'nm.3', label: 'Near-miss revival sign rate (renew and revive)', min: .1, max: .7, step: .01, pct: true },
+  { k: 'sla', label: 'Qualified → proposal with faster proposals', min: .5, max: 1, step: .01, pct: true },
+  { k: 'top.3', label: 'Top-account close rate (tiered pricing)', min: 0, max: .6, step: .01, pct: true },
   { k: 'slots.assoc', label: 'Associate slots', min: 4, max: 20, step: 1 },
   { k: 'slots.act', label: 'Activation slots', min: 4, max: 20, step: 1 },
   { k: 'price.assoc', label: 'Associate price (₹ lakh)', min: .6, max: 1.4, step: .05 },
@@ -36,19 +37,19 @@ export default function Plan() {
   const resetOverrides = async () => { const s = db.settingsObj; const ov = { ...(s.model_overrides || {}) }; delete ov[sc]; await commit([{ table: 'settings', record_id: 'main', data: { ...db.settings.find(x => x.id === 'main'), id: 'main', model_overrides: ov } }], 'Restored strategy assumptions'); setDraft(null); };
   const t = PLAN_META.targets_cash_collected_inr;
   return <>
-    <div className="banner"><b>CampusFest 2027 · Bengaluru · 10–11 Apr 2027.</b> Everything on this page is the plan from the strategy: assumptions, not observed data. Selling window 1 Dec 2026 → signing cutoff 19 Mar 2027 → cash cutoff 9 Apr 2027.</div>
+    <div className="banner"><b>CampusFest 2027 · Bengaluru · 10–11 Apr 2027.</b> This page is the plan, built from the 2025 data plus assumptions. Selling window 1 Dec 2026 → last signing 19 Mar 2027 → cash in by 9 Apr 2027.</div>
     <div className="grid g6">
-      <Kpi hero label="Base target · cash collected" value={L(t.base)} foot={`${L(PLAN_META.targets_signed_inr.base)} signed · ${PLAN_META.targets_sponsors.base} sponsors`} />
+      <Kpi label="Base target · cash collected" value={L(t.base)} foot={`${L(PLAN_META.targets_signed_inr.base)} signed · ${PLAN_META.targets_sponsors.base} sponsors`} />
       <Kpi label="Stretch" tag={<Tag kind="plan">plan</Tag>} value={L(t.stretch)} foot={`${PLAN_META.targets_sponsors.stretch} sponsors · needs ~2,600 visitors`} />
       <Kpi label="Downside" tag={<Tag kind="plan">plan</Tag>} value={L(t.downside)} foot="Warm close 55%, no premium, 2025 timing, prices −10%" />
-      <Kpi label="2025 baseline" tag={<Tag kind="src">data</Tag>} value={L(PLAN_META.baseline_2025.confirmed_cash_inr)} foot={`cash confirmed (20 deals) · modelled collected ≈${L(PLAN_META.baseline_2025.modelled_2025_cash_collected_inr)} (strategy calc, aggregate timing mix)`} />
+      <Kpi label="2025 baseline" tag={<Tag kind="src">data</Tag>} value={L(PLAN_META.baseline_2025.confirmed_cash_inr)} foot={`cash confirmed (20 deals) · modelled collected ≈${L(PLAN_META.baseline_2025.modelled_2025_cash_collected_inr)} (collection by signing date)`} />
       <Kpi label={`Scenario model (${sc})`} tag={dirty ? <Tag kind="model">what-if</Tag> : null} value={L(m.collected)} foot={`${L(m.gross_signed)} signed · ${m.deals.toFixed(1)} deals · collect ${P(m.collection_rate, 1)}`} />
       <Kpi label="Team hours needed" value={`${Math.round(m.hours)} h`} foot={`of ${capTotal} h capacity (${db.team.length} × ${cap / db.team.length} h/wk × 15.4 wk)`} progress={m.hours / capTotal} />
     </div>
     <div className="grid g-6-4">
-      <Card title="How we get there: contribution bridge" hint="Cash collected, marginal credit in execution order S3 → S1 → S2 → S4 → S5 (increments add up exactly)" right={<Seg value={sc} onChange={v => { setSc(v); }} options={[['base', 'Base'], ['stretch', 'Stretch']]} />}>
+      <Card title="How we get there: contribution bridge" hint="Cash collected, marginal credit in execution order: faster proposals → renew and revive → referral engine → tiered pricing → local packs (increments add up exactly)" right={<Seg value={sc} onChange={v => { setSc(v); }} options={[['base', 'Base'], ['stretch', 'Stretch']]} />}>
         <Waterfall fmt={x => '₹' + (x / 1e5).toFixed(1) + 'L'} start={{ label: 'BAU', value: br[0].collected }} steps={br.slice(1).map(r => ({ label: r.id, delta: r.delta, key: r.id }))} endLabel="2027" />
-        <p className="small muted">BAU = 2025 channels and timing with the warm close rate normalised. Demand ({m.demand_nonlocal.toFixed(0)} willing non-local sponsors) vs inventory ({m.slots_nonlocal} slots): {m.demand_nonlocal > m.slots_nonlocal ? 'inventory binds, so price and tiers (S4) carry the upside.' : 'demand binds, so more demand-side work (S1/S2) pays.'}</p>
+        <p className="small muted">BAU = 2025 channels and timing with the warm close rate normalised. Demand ({m.demand_nonlocal.toFixed(0)} willing non-local sponsors) vs inventory ({m.slots_nonlocal} slots): {m.demand_nonlocal > m.slots_nonlocal ? 'inventory binds, so price and tiers carry the upside.' : 'demand binds, so more demand-side work (renewals, referrals) pays.'}</p>
       </Card>
       <Card title="What-if calculator" hint="Move an assumption to see the effect on cash collected. Save to make it the team's working assumption (the AI analyst uses it too)."
         right={<div className="row"><button className="btn sm" disabled={!dirty} onClick={saveOverrides}><LuSave />Save</button><button className="btn sm ghost" onClick={resetOverrides} title="Back to strategy values"><LuRotateCcw /></button></div>}>
@@ -59,9 +60,10 @@ export default function Plan() {
           <button className="btn sm ghost" onClick={() => askAI(`Using run_plan_scenario on the ${sc} plan: which single assumption is our cash-collected target most sensitive to, and what is the downside if it misses?`)}><LuSparkles />Ask AI</button></div>
       </Card>
     </div>
+    <Card title="The five strategies" hint="Owner, budget, expected extra cash and the line at which we scale, change or stop each one. Status, spend and decisions are editable."><StrategyCards /></Card>
     <div className="grid g2">
       <Card title="Signed deals by source (model)" hint="Expected signed deals per channel before the inventory cap">
-        <BarList rows={Object.entries(m.channels).map(([k, v]) => ({ label: k, value: v.signed, color: 'var(--s1)', note: `${v.entries} entries → ${v.prop.toFixed(1)} proposals` })).concat([{ label: 'Local packs (S5)', value: m.local.signed, color: 'var(--s3)' }])} fmt={x => x.toFixed(1)} />
+        <BarList rows={Object.entries(m.channels).map(([k, v]) => ({ label: k, value: v.signed, color: 'var(--s1)', note: `${v.entries} entries → ${v.prop.toFixed(1)} proposals` })).concat([{ label: 'Local packs', value: m.local.signed, color: 'var(--s3)' }])} fmt={x => x.toFixed(1)} />
       </Card>
       <Card title="Portfolio guardrails (checked every Monday)" hint="From the strategy; the Overview runs the 2025-equivalent rules on the data">
         <table className="t"><thead><tr><th>Guardrail</th><th>Line</th><th>Action</th></tr></thead><tbody>
@@ -72,8 +74,8 @@ export default function Plan() {
         </tbody></table>
       </Card>
     </div>
-    <Card title="Strategy ranking (commercial RICE)" hint="Score = Impact × Confidence × Time-fit ÷ Cost (₹L cash + hours × ₹500)">
-      <table className="t"><thead><tr><th>#</th><th>Strategy</th><th className="r">Impact ₹L</th><th className="r">Conf.</th><th className="r">Time-fit</th><th className="r">Cost ₹L</th><th className="r">Score</th><th>Decision</th><th className="r">+Cash base</th><th className="r">+Cash stretch</th></tr></thead>
+    <Card title="Strategy ranking" hint="Score = Value × Confidence × Timing ÷ Cost (₹L cash + hours × ₹500)">
+      <table className="t"><thead><tr><th>#</th><th>Strategy</th><th className="r">Value ₹L</th><th className="r">Conf.</th><th className="r">Timing</th><th className="r">Cost ₹L</th><th className="r">Score</th><th>Decision</th><th className="r">+Cash base</th><th className="r">+Cash stretch</th></tr></thead>
         <tbody>{[...db.strategies].sort((a, b) => a.rank - b.rank).map(s => <tr key={s.id}><td>{s.rank}</td><td><b>{s.id}</b> {s.name}</td><td className="r">{s.rice.impact_l}</td><td className="r">{s.rice.confidence}</td><td className="r">{s.rice.time_fit}</td><td className="r">{s.rice.cost_l}</td><td className="r"><b>{s.rice.score}</b></td><td>{s.decision}</td><td className="r">{L(s.incremental_cash_inr.base)}</td><td className="r">{L(s.incremental_cash_inr.stretch)}</td></tr>)}</tbody></table>
     </Card>
   </>;

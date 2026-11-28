@@ -21,7 +21,7 @@ export const TABLES = {
   targets: ['id', 'Dated target versions'],
   team: ['id', 'Sponsorship team and weekly capacity'],
   tasks: ['id', 'Execution tasks and action items'],
-  strategies: ['id', '2027 strategies S1–S5 (plan)'],
+  strategies: ['id', '2027 strategies 1–5 (plan)'],
   payments: ['id', 'Invoices and cash received (new; empty in 2025 source)'],
   decisions: ['id', 'Scale / change / stop decision log'],
   settings: ['id', 'Editable rules, stage probabilities and plan assumptions'],
@@ -317,11 +317,11 @@ export function alerts(S, today = Date.now()) {
   if (ov.remaining_to_goal > 0 && ov.coverage_ratio != null && ov.coverage_ratio < R.coverage_stop && ov.days_to_event > 21)
     out.push({ id: 'coverage', rule: 'Pipeline coverage', verdict: 'CHANGE', severity: 'warning', strategy_id: 'S3',
       title: `Weighted pipeline covers ${ov.coverage_ratio}× the remaining goal (stop line ${R.coverage_stop}×)`,
-      detail: `${ov.weighted_pipeline_deals} weighted deals for ${ov.remaining_to_goal} still needed. Stop new top-of-funnel work and work existing opportunities.`,
-      evidence: { coverage: ov.coverage_ratio }, task: { title: 'Freeze new prospecting; work every open opportunity this week', owner_id: 'T06', strategy_id: 'S3', priority: 'high' } });
+      detail: `${ov.weighted_pipeline_deals} weighted deals for ${ov.remaining_to_goal} still needed. ${ov.days_to_event > 42 ? 'Before 27 Feb there is time for new deals: reopen reach (referrals, revivals).' : 'Too late for new prospects to close: work every open opportunity.'}`,
+      evidence: { coverage: ov.coverage_ratio }, task: { title: ov.days_to_event > 42 ? 'Reopen reach: add referral asks and revive near-miss brands this week' : 'Work every open opportunity this week', owner_id: 'T06', strategy_id: ov.days_to_event > 42 ? 'S2' : 'S3', priority: 'high' } });
   const closed = S.opps.filter(o => o.is_won || o.is_closed_lost).sort((a, b) => ts(b.last_update) - ts(a.last_update)).slice(0, 10);
   if (closed.length >= 10) { const sr = closed.filter(o => o.is_won).length / closed.length;
-    if (sr < R.signed_rate_stop) out.push({ id: 'signed', rule: 'Signed rate (last 10)', verdict: 'STOP', severity: 'warning', strategy_id: 'S4', title: `Only ${pct(sr)} of the last 10 closed deals were won`, detail: 'Below the 50% line: send to S4 pricing review.', evidence: { signed_rate: sr }, task: { title: 'Pricing review on recent losses', owner_id: 'T06', strategy_id: 'S4', priority: 'medium' } }); }
+    if (sr < R.signed_rate_stop) out.push({ id: 'signed', rule: 'Signed rate (last 10)', verdict: 'STOP', severity: 'warning', strategy_id: 'S4', title: `Only ${pct(sr)} of the last 10 closed deals were won`, detail: 'Below the 50% line: send to the tiered-pricing review.', evidence: { signed_rate: sr }, task: { title: 'Pricing review on recent losses', owner_id: 'T06', strategy_id: 'S4', priority: 'medium' } }); }
   // execution
   const todayStr = fmtDate(today), overdue = (S.tasks || []).filter(t => t.status !== 'done' && t.due_date && t.due_date < todayStr);
   if (overdue.length) out.push({ id: 'overdue', rule: 'Overdue tasks', verdict: 'WATCH', severity: 'warning', title: `${overdue.length} overdue task${overdue.length > 1 ? 's' : ''}`, detail: overdue.slice(0, 4).map(t => t.title).join('; '), evidence: { count: overdue.length } });

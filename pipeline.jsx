@@ -58,7 +58,7 @@ export default function Pipeline() {
   const opps = S.opps.filter(o => (grp === 'all' || o.channel_group === grp) && (!q || (o.brand_name + o.originating_campaign_name + (o.owner_name || '')).toLowerCase().includes(q.toLowerCase())));
   return <>
     <div className="grid g3">
-      <Card title={`Qualified, no proposal · ${b.qualified_without_opportunity.length}`} hint={`S3 rule: proposal within 48 h, escalate after ${S.settings.rules.leak_escalate_days} days`}>
+      <Card title={`Qualified, no proposal · ${b.qualified_without_opportunity.length}`} hint={`Faster-proposals rule: proposal within 48 h, escalate after ${S.settings.rules.leak_escalate_days} days`}>
         <div style={{ maxHeight: 210, overflow: 'auto' }}>{b.qualified_without_opportunity.map(x => <div key={x.brand_id} className="row small" style={{ padding: '5px 0', borderBottom: '1px solid #f0eef6' }}>
           <b style={{ flex: 1 }}>{x.brand}</b><span className="muted">{x.source_campaign}</span><span className={x.days_waiting >= 7 ? 'flag' : ''} style={{ color: x.days_waiting >= 7 ? 'var(--crit-ink)' : undefined, fontWeight: 700 }}>{x.days_waiting}d</span>
           <button className="btn sm" onClick={() => setNewOpp(S.brandById[x.brand_id])}>Propose</button></div>)}{!b.qualified_without_opportunity.length && <div className="empty">None — no leak</div>}</div></Card>
