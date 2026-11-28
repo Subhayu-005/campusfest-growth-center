@@ -1,7 +1,7 @@
-import seed from '../lib/seed.js';
-import { buildDb } from '../lib/engine.js';
-import { executeTool, calculate } from '../lib/tools.js';
-import { runAnalyst } from '../lib/gemini.js';
+import seed from './seed.js';
+import { buildDb } from './engine.js';
+import { executeTool, calculate } from './tools.js';
+import { runAnalyst } from './gemini.js';
 const db = buildDb(seed, []); const ctx = { db, asOf: '2025-04-11', now: Date.parse('2026-11-25T10:00:00+05:30'), proposals: [] };
 const show = (n, a) => console.log('##', n, JSON.stringify(a), '\n', JSON.stringify(executeTool(n, a, ctx)).slice(0, 700));
 console.log(calculate('round((2240000-2000000)/2240000*100,1)'), calculate('2^3+max(2,5)*-1'));

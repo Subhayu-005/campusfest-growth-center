@@ -529,7 +529,7 @@ Overview · campaigns · funnel · bottlenecks · alerts · weekly trend · comp
 
 ### How the data was prepared
 
-`dev/tools/build_seed.py` reads the workbook and writes `seed.js`. The original file isn't changed.
+`build_seed.py` reads the workbook (`Sponsor_Dataset.xlsx`) and writes `seed.js`. The original file isn't changed.
 
 - **Duplicates removed by ID:** 3 interactions, 1 qualification row and 2 opportunity-history rows.
 - **History kept as dated versions**, so the date selector can rebuild any day.
@@ -604,35 +604,32 @@ grant usage, select on sequence public.gc_changes_id_seq to service_role;
 
 ### Run it locally
 
-You need Node 18 or later. From the repository root:
+You need Node 18 or later. From the repository folder:
 
 ```bash
-GEMINI_API_KEY=your-key node dev/tools/dev-server.mjs
+GEMINI_API_KEY=your-key node dev-server.mjs
 # then open http://localhost:3000
 ```
 
-To change the interface, edit the files in `dev/src` and rebuild:
+To change the interface, edit the `.jsx` files and rebuild:
 
 ```bash
-cd dev
 npm install
-npm run bundle   # writes ../app.js
+npm run bundle    # writes app.js
 ```
-
-`dev/lib` holds the working copies of the engine and chatbot files. If you change one, copy it to the repository root, which is where the deployed app reads it from.
 
 ---
 
 ## Testing
 
-Run everything with `cd dev && npm test`.
+Run everything with `npm test`.
 
 | Test | What it checks |
 |---|---|
-| `dev/test/engine.test.js` | The numbers, funnel and alerts on several 2025 dates, including the replay dates |
-| `dev/test/tools.test.js` | Every data request the chatbot can make, including a deliberately wrong field name that should fail cleanly |
-| `dev/test/analyst.test.mjs` | The full chatbot flow with a fake model: a what-if, a wrong number that must get caught, a model failure, an action suggestion, and messy input |
-| `dev/test/groundtruth.mjs` | Prints the expected answers for the test questions, straight from the engine |
+| `engine.test.js` | The numbers, funnel and alerts on several 2025 dates, including the replay dates |
+| `tools.test.js` | Every data request the chatbot can make, including a deliberately wrong field name that should fail cleanly |
+| `analyst.test.mjs` | The full chatbot flow with a fake model: a what-if, a wrong number that must get caught, a model failure, an action suggestion, and messy input |
+| `groundtruth.mjs` | Prints the expected answers for the test questions, straight from the engine |
 | `CHATBOT_TESTS.md` | About 30 questions with expected answers, for testing the live chatbot by hand |
 
 I also tested the live app by hand with those questions, before and after editing data, on the free-tier model the app actually falls back to.
@@ -702,24 +699,32 @@ I'd rather list these myself than have you find them.
 
 ## Repository layout
 
+The files sit in one folder (plus `api/`), so Vercel can serve the app without a build step.
+
 ```
 .
-├── index.html, app.js, app.css   Interface (pre-built)
-├── engine.js                     Calculations: KPIs, funnel, alerts, pace, collection
-├── plan.js                       2027 plan: targets, strategies, model, bridge
-├── tools.js                      Data requests the chatbot can make
-├── gemini.js                     Chatbot: plan → fetch → write → check
-├── store.js                      Saving and loading the change log
-├── seed.js                       The cleaned 2025 dataset
+├── index.html, app.js, app.css     Interface (app.js is the pre-built bundle)
+├── main.jsx, store.jsx, ui.jsx,    Interface source (React)
+│   charts.jsx, forms.jsx, chat.jsx
+├── summary.jsx, overview.jsx,      One file per page
+│   campaigns.jsx, pipeline.jsx,
+│   plan.jsx, tasks.jsx, data.jsx
+├── engine.js                       Calculations: KPIs, funnel, alerts, pace, collection
+├── plan.js                         2027 plan: targets, strategies, model, bridge
+├── tools.js                        Data requests the chatbot can make
+├── gemini.js                       Chatbot: plan → fetch → write → check
+├── store.js                        Saving and loading the change log
+├── seed.js                         The cleaned 2025 dataset
 ├── api/
-│   ├── state.js                  Save and load edits
-│   └── chat.js                   Chatbot endpoint
-├── supabase.sql                  The one table the app needs
-├── vercel.json                   Function settings
-├── CHATBOT_TESTS.md              Test questions with expected answers
-└── dev/
-    ├── src/                      Interface source (React)
-    ├── lib/                      Working copies of the engine and chatbot files
-    ├── tools/                    Build script, data prep, local server
-    └── test/                     Tests
+│   ├── state.js                    Save and load edits
+│   └── chat.js                     Chatbot endpoint
+├── Sponsor_Dataset.xlsx            The original dataset
+├── build_seed.py                   Turns the dataset into seed.js
+├── build.mjs, dev-server.mjs       Build the interface; run the app locally
+├── *.test.js, *.test.mjs,          Tests and expected answers
+│   groundtruth.mjs
+├── CHATBOT_TESTS.md                Test questions for the live chatbot
+├── supabase.sql                    The one table the app needs
+├── vercel.json, package.json       Settings
+└── Subhayu_Paul_23CH10069_RISA_Growth_APM.pdf   The three-slide deck
 ```

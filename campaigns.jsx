@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { useStore, newId } from '../store.jsx';
-import { campaignKpis, groupKpis, funnel } from '../../lib/engine.js';
-import { Card, SortTable, Verdict, Seg, Drawer, Field, Modal, L, Lk, P, N, dt, GROUP_COLOR, GROUP_LABEL, Dot, Tag, Pill } from '../ui.jsx';
-import { Funnel } from '../charts.jsx';
-import { DecisionModal, TaskModal } from '../forms.jsx';
+import { useStore, newId } from './store.jsx';
+import { campaignKpis, groupKpis, funnel } from './engine.js';
+import { Card, SortTable, Verdict, Seg, Drawer, Field, Modal, L, Lk, P, N, dt, GROUP_COLOR, GROUP_LABEL, Dot, Tag, Pill } from './ui.jsx';
+import { Funnel } from './charts.jsx';
+import { DecisionModal, TaskModal } from './forms.jsx';
 import { LuPlus, LuGavel, LuListPlus, LuSparkles } from 'react-icons/lu';
 
 function CampaignDrawer({ c, onClose }) {
@@ -61,7 +61,7 @@ export function StrategyCards() {
   return <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(330px,1fr))' }}>
     {[...db.strategies].sort((a, b) => a.rank - b.rank).map(s => { const ts = tasksBy(s.id), done = ts.filter(t => t.status === 'done').length, owner = db.team.find(t => t.id === s.owner_id);
       return <div key={s.id} className="strat">
-        <div className="row"><div className="rk">{s.rank}</div><b style={{ flex: 1 }}>{s.id} · {s.name}</b><span className="pill">{s.decision}</span></div>
+        <div className="row"><div className="rk">{s.rank}</div><b style={{ flex: 1 }}>{s.name}</b><span className="pill">{s.decision}</span></div>
         <p className="small muted" style={{ margin: '8px 0' }}>{s.concept}</p>
         <div className="small" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
           <div>Owner: <b>{owner?.name}</b></div><div>Status: <Pill k={s.status === 'stopped' ? 'lost' : s.status}>{s.status}</Pill></div>
@@ -73,10 +73,10 @@ export function StrategyCards() {
           <p style={{ margin: '6px 0' }}><Verdict v="SCALE" /> {s.scale_if}</p><p style={{ margin: '6px 0' }}><Verdict v="CHANGE" /> {s.change_if}</p><p style={{ margin: '6px 0' }}><Verdict v="STOP" /> {s.stop_if}</p>
           <p className="muted" style={{ margin: '6px 0' }}>KPIs: {s.kpis?.join(' · ')}</p><p className="muted" style={{ margin: '6px 0' }}>Timeline: {s.timeline}</p></details>
         <div className="row" style={{ marginTop: 10 }}>
-          <select className="btn sm" value={s.status} onChange={e => saveRecord('strategies', 'id', { ...s, status: e.target.value }, `${s.id} status updated`)}>{['planned', 'active', 'scaling', 'changing', 'paused', 'stopped'].map(x => <option key={x}>{x}</option>)}</select>
-          <button className="btn sm" onClick={() => { const v = prompt(`Spend to date for ${s.id} (₹)`, s.spend_inr || 0); if (v != null && !isNaN(+v)) saveRecord('strategies', 'id', { ...s, spend_inr: +v }, 'Spend updated'); }}>Update spend</button>
+          <select className="btn sm" value={s.status} onChange={e => saveRecord('strategies', 'id', { ...s, status: e.target.value }, `${s.name} status updated`)}>{['planned', 'active', 'scaling', 'changing', 'paused', 'stopped'].map(x => <option key={x}>{x}</option>)}</select>
+          <button className="btn sm" onClick={() => { const v = prompt(`Spend to date for ${s.name} (₹)`, s.spend_inr || 0); if (v != null && !isNaN(+v)) saveRecord('strategies', 'id', { ...s, spend_inr: +v }, 'Spend updated'); }}>Update spend</button>
           <button className="btn sm" onClick={() => setDec({ target_type: 'strategy', target_id: s.id })}><LuGavel />Decide</button>
-          <button className="btn sm ghost" onClick={() => askAI(`How is strategy ${s.id} (${s.name}) set up, what are its thresholds, and what would make us scale, change or stop it?`)}><LuSparkles /></button>
+          <button className="btn sm ghost" onClick={() => askAI(`How is the ${s.name} strategy set up, what are its thresholds, and what would make us scale, change or stop it?`)}><LuSparkles /></button>
         </div></div>; })}
     {dec && <DecisionModal init={dec} onClose={() => setDec(null)} />}</div>;
 }

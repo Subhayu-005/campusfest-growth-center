@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { useStore, effectiveAt } from '../store.jsx';
-import { bottlenecks, OPEN_STAGES, ts } from '../../lib/engine.js';
-import { Card, Drawer, Pill, Seg, SortTable, L, Lk, P, dt, STAGE_LABEL, GROUP_COLOR, GROUP_LABEL, Dot, Tag } from '../ui.jsx';
-import { OppModal, PaymentModal, TaskModal, NewOppModal } from '../forms.jsx';
+import { useStore, effectiveAt } from './store.jsx';
+import { bottlenecks, OPEN_STAGES, ts } from './engine.js';
+import { Card, Drawer, Pill, Seg, SortTable, L, Lk, P, dt, STAGE_LABEL, GROUP_COLOR, GROUP_LABEL, Dot, Tag } from './ui.jsx';
+import { OppModal, PaymentModal, TaskModal, NewOppModal } from './forms.jsx';
 import { LuPlus, LuSparkles, LuListPlus, LuPencil, LuIndianRupee, LuSearch } from 'react-icons/lu';
 
 function OppDrawer({ id, onClose }) {

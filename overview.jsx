@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { useStore, todayStr, addDays } from '../store.jsx';
-import { campaignKpis, overview, funnel, weeklyTrend } from '../../lib/engine.js';
-import { Card, Kpi, Verdict, Tag, L, P, dt, GROUP_COLOR, Seg } from '../ui.jsx';
-import { LineChart, Columns, Funnel, BarList } from '../charts.jsx';
-import { TaskModal, DecisionModal } from '../forms.jsx';
+import { useStore, todayStr, addDays } from './store.jsx';
+import { campaignKpis, overview, funnel, weeklyTrend } from './engine.js';
+import { Card, Kpi, Verdict, Tag, L, P, dt, GROUP_COLOR, Seg } from './ui.jsx';
+import { LineChart, Columns, Funnel, BarList } from './charts.jsx';
+import { TaskModal, DecisionModal } from './forms.jsx';
 import { LuListPlus, LuGavel, LuSparkles } from 'react-icons/lu';
 
 export function AlertList({ alerts, limit }) {

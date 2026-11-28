@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useStore, newId, todayStr, addDays, effectiveAt } from './store.jsx';
 import { Modal, Field, STAGE_LABEL } from './ui.jsx';
-import { STAGES } from '../lib/engine.js';
+import { STAGES } from './engine.js';
 
 export function TaskModal({ task, onClose }) {
   const { db, saveTask, deleteRecord } = useStore();
@@ -19,7 +19,7 @@ export function TaskModal({ task, onClose }) {
       <Field label="Status"><select value={t.status} onChange={e => set('status', e.target.value)}>{['todo', 'in_progress', 'blocked', 'done'].map(s => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}</select></Field>
       <Field label="Priority"><select value={t.priority} onChange={e => set('priority', e.target.value)}>{['high', 'medium', 'low'].map(s => <option key={s}>{s}</option>)}</select></Field>
       <Field label="Estimated hours"><input type="number" min="0" step="0.5" value={t.est_hours} onChange={e => set('est_hours', e.target.value)} /></Field>
-      <Field label="Strategy"><select value={t.strategy_id || ''} onChange={e => set('strategy_id', e.target.value)}><option value="">—</option>{db.strategies.map(s => <option key={s.id} value={s.id}>{s.id} · {s.name}</option>)}</select></Field>
+      <Field label="Strategy"><select value={t.strategy_id || ''} onChange={e => set('strategy_id', e.target.value)}><option value="">—</option>{db.strategies.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
       <Field label="Campaign"><select value={t.campaign_id || ''} onChange={e => set('campaign_id', e.target.value)}><option value="">—</option>{db.campaigns.map(c => <option key={c.sponsor_campaign_id} value={c.sponsor_campaign_id}>{c.campaign_name}</option>)}</select></Field>
       <Field label="Opportunity"><select value={t.opportunity_id || ''} onChange={e => set('opportunity_id', e.target.value)}><option value="">—</option>{db.opportunities.map(o => <option key={o.opportunity_id} value={o.opportunity_id}>{o.brand_name} ({o.opportunity_id})</option>)}</select></Field>
       <Field label="Notes / rationale" full><textarea value={t.notes || ''} onChange={e => set('notes', e.target.value)} /></Field>
@@ -30,7 +30,7 @@ export function DecisionModal({ init, onClose }) {
   const { db, asOf, logDecision } = useStore();
   const [d, setD] = useState({ id: newId('DEC'), date: todayStr(), as_of: asOf, target_type: 'campaign', target_id: '', decision: 'CHANGE', rationale: '', rule: '', owner_id: 'T06', ...init });
   const set = (k, v) => setD(s => ({ ...s, [k]: v }));
-  const targets = d.target_type === 'campaign' ? db.campaigns.map(c => [c.sponsor_campaign_id, c.campaign_name]) : db.strategies.map(s => [s.id, `${s.id} · ${s.name}`]);
+  const targets = d.target_type === 'campaign' ? db.campaigns.map(c => [c.sponsor_campaign_id, c.campaign_name]) : db.strategies.map(s => [s.id, s.name]);
   return <Modal title="Log a scale / change / stop decision" onClose={() => onClose(false)} footer={<><button className="btn" onClick={() => onClose(false)}>Cancel</button>
     <button className="btn pri" disabled={!d.target_id || !d.rationale.trim()} onClick={async () => { if (await logDecision(d)) onClose(true); }}>Log decision</button></>}>
     <div className="form">

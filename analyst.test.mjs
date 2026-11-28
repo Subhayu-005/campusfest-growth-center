@@ -1,4 +1,4 @@
-import seed from '../lib/seed.js'; import { buildDb } from '../lib/engine.js'; import { runAnalyst, verifyFigures } from '../lib/gemini.js'; import { contextPack } from '../lib/tools.js';
+import seed from './seed.js'; import { buildDb } from './engine.js'; import { runAnalyst, verifyFigures } from './gemini.js'; import { contextPack } from './tools.js';
 const db = buildDb(seed, []), asOf = '2025-04-11';
 const ev = { snapshot: contextPack(db, asOf), results: [] };
 console.log('verify wrong in-kind:', verifyFigures('₹22.40L total, ₹20.00L cash and ₹24.40L in-kind; 85.7% of goal; 94.4% warm; 37%', ev));

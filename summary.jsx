@@ -1,8 +1,8 @@
 import React from 'react';
-import { useStore } from '../store.jsx';
-import { overview, campaignKpis, bottlenecks, planParams } from '../../lib/engine.js';
-import { PLAN_META, runPlanModel, planBridge } from '../../lib/plan.js';
-import { L, P, dt, Verdict } from '../ui.jsx';
+import { useStore } from './store.jsx';
+import { overview, campaignKpis, bottlenecks, planParams } from './engine.js';
+import { PLAN_META, runPlanModel, planBridge } from './plan.js';
+import { L, P, dt, Verdict } from './ui.jsx';
 import { LuArrowRight, LuSparkles } from 'react-icons/lu';
 
 function Stat({ n, label, sub }) {
@@ -51,7 +51,7 @@ export default function Summary() {
         <h3 className="h">Five bets, in priority order</h3>
         <table className="bets"><tbody>
           {[...db.strategies].sort((a, b) => a.rank - b.rank).map(s => { const d = br.find(r => r.id === s.id);
-            return <tr key={s.id}><td className="muted" /><td><b>{s.rank}.</b> {s.name} <span className="muted small">({s.id})</span><div className="muted small">{name(s.owner_id)} · {s.status}</div></td><td className="r num">+{L(d?.delta)}</td></tr>; })}
+            return <tr key={s.id}><td className="muted" /><td><b>{s.rank}.</b> {s.name}<div className="muted small">{name(s.owner_id)} · {s.status}</div></td><td className="r num">+{L(d?.delta)}</td></tr>; })}
           <tr className="tot"><td /><td>Model total with all five (base)</td><td className="r num"><b>{L(m.collected)}</b></td></tr>
         </tbody></table>
         <a className="link" href="#/plan">Open the 2027 plan and what-if model <LuArrowRight /></a>

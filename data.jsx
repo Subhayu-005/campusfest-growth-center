@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { useStore, newId } from '../store.jsx';
-import { TABLES } from '../../lib/engine.js';
-import { Card, Modal, Field, dt, Seg } from '../ui.jsx';
+import { useStore, newId } from './store.jsx';
+import { TABLES } from './engine.js';
+import { Card, Modal, Field, dt, Seg } from './ui.jsx';
 import { LuPlus, LuDownload, LuRotateCcw, LuSearch } from 'react-icons/lu';
 
 function RowModal({ table, row, onClose }) {

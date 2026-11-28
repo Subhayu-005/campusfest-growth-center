@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, useCallback, useRef } from 'react';
-import seed from '../lib/seed.js';
-import { buildDb, snapshot, alerts as runAlerts, fmtDate } from '../lib/engine.js';
+import seed from './seed.js';
+import { buildDb, snapshot, alerts as runAlerts, fmtDate } from './engine.js';
 
 const Ctx = createContext(null);
 export const useStore = () => useContext(Ctx);

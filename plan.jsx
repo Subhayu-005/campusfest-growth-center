@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { useStore } from '../store.jsx';
-import { planParams } from '../../lib/engine.js';
-import { PLAN_META, runPlanModel, planBridge, deepMerge, MODEL_PARAMS } from '../../lib/plan.js';
-import { Card, Kpi, Seg, Tag, L, Lk, P, Verdict } from '../ui.jsx';
-import { Waterfall, BarList } from '../charts.jsx';
+import { useStore } from './store.jsx';
+import { planParams } from './engine.js';
+import { PLAN_META, runPlanModel, planBridge, deepMerge, MODEL_PARAMS } from './plan.js';
+import { Card, Kpi, Seg, Tag, L, Lk, P, Verdict } from './ui.jsx';
+import { Waterfall, BarList } from './charts.jsx';
 import { LuSave, LuRotateCcw, LuSparkles } from 'react-icons/lu';
 import { StrategyCards } from './campaigns.jsx';
 
@@ -76,7 +76,7 @@ export default function Plan() {
     </div>
     <Card title="Strategy ranking" hint="Score = Value × Confidence × Timing ÷ Cost (₹L cash + hours × ₹500)">
       <table className="t"><thead><tr><th>#</th><th>Strategy</th><th className="r">Value ₹L</th><th className="r">Conf.</th><th className="r">Timing</th><th className="r">Cost ₹L</th><th className="r">Score</th><th>Decision</th><th className="r">+Cash base</th><th className="r">+Cash stretch</th></tr></thead>
-        <tbody>{[...db.strategies].sort((a, b) => a.rank - b.rank).map(s => <tr key={s.id}><td>{s.rank}</td><td><b>{s.id}</b> {s.name}</td><td className="r">{s.rice.impact_l}</td><td className="r">{s.rice.confidence}</td><td className="r">{s.rice.time_fit}</td><td className="r">{s.rice.cost_l}</td><td className="r"><b>{s.rice.score}</b></td><td>{s.decision}</td><td className="r">{L(s.incremental_cash_inr.base)}</td><td className="r">{L(s.incremental_cash_inr.stretch)}</td></tr>)}</tbody></table>
+        <tbody>{[...db.strategies].sort((a, b) => a.rank - b.rank).map(s => <tr key={s.id}><td>{s.rank}</td><td><b>{s.name}</b></td><td className="r">{s.rice.impact_l}</td><td className="r">{s.rice.confidence}</td><td className="r">{s.rice.time_fit}</td><td className="r">{s.rice.cost_l}</td><td className="r"><b>{s.rice.score}</b></td><td>{s.decision}</td><td className="r">{L(s.incremental_cash_inr.base)}</td><td className="r">{L(s.incremental_cash_inr.stretch)}</td></tr>)}</tbody></table>
     </Card>
   </>;
 }

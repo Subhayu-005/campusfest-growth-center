@@ -1,5 +1,5 @@
-import seed from '../lib/seed.js';
-import * as E from '../lib/engine.js';
+import seed from './seed.js';
+import * as E from './engine.js';
 const db = E.buildDb(seed, []);
 const S = E.snapshot(db, '2025-04-11');
 const ov = E.overview(S); console.log(ov);

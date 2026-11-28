@@ -46,7 +46,7 @@ function Proposal({ p, onDone }) {
     setState(ok ? 'done' : 'failed'); onDone(ok ? `User confirmed: ${label}.` : null);
   };
   const desc = p.type === 'create_task' ? <><b>Create task:</b> {p.title}<div className="muted">{name(p.owner_id || 'T06')} · due {p.due_date || 'in 3 days'} · {p.priority || 'medium'}{p.strategy_id ? ' · ' + p.strategy_id : ''}</div></>
-    : p.type === 'log_decision' ? <><b>Log decision:</b> <Verdict v={(p.decision || 'CHANGE').toUpperCase()} /> on {p.campaign_id || p.strategy_id}</>
+    : p.type === 'log_decision' ? <><b>Log decision:</b> <Verdict v={(p.decision || 'CHANGE').toUpperCase()} /> on {p.campaign_id ? (db.campaigns.find(c => c.sponsor_campaign_id === p.campaign_id)?.campaign_name || p.campaign_id) : (db.strategies.find(s => s.id === p.strategy_id)?.name || p.strategy_id)}</>
     : p.type === 'update_opportunity' ? <><b>Update opportunity</b> {p.opportunity_id}: {p.stage ? 'stage → ' + p.stage : ''} {p.value_inr ? 'value → ' + L(p.value_inr) : ''}</>
     : <><b>Update task</b> {p.task_id}: {['status', 'owner_id', 'due_date', 'priority'].filter(k => p[k]).map(k => `${k} → ${p[k]}`).join(', ')}</>;
   return <div className="prop">{desc}<div className="muted small" style={{ marginTop: 4 }}>{p.rationale}</div>

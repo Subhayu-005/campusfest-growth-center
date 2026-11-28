@@ -1,5 +1,5 @@
 // Local server: serves the repository root and its /api functions the way Vercel does.
-// Usage, from the repository root: node dev/tools/dev-server.mjs   (set GEMINI_API_KEY; optional SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY)
+// Usage, from the repository root: node dev-server.mjs   (set GEMINI_API_KEY; optional SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY)
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { pathToFileURL } from 'node:url';
 const root = path.resolve(process.env.ROOT || '.'), port = +process.env.PORT || 3000;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };

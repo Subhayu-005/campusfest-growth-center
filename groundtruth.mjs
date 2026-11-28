@@ -1,4 +1,4 @@
-import seed from '../lib/seed.js'; import * as E from '../lib/engine.js'; import { executeTool } from '../lib/tools.js';
+import seed from './seed.js'; import * as E from './engine.js'; import { executeTool } from './tools.js';
 const db = E.buildDb(seed, []), ctx = { db, asOf: '2025-04-11', now: Date.now(), proposals: [] }, S = E.snapshot(db, '2025-04-11'), ov = E.overview(S), L = x => (x / 1e5).toFixed(2) + 'L';
 const won = S.opps.filter(o => o.is_won); const big = [...won].sort((a, b) => b.value_inr - a.value_inr);
 console.log('confirmed', ov.confirmed_partnerships, L(ov.confirmed_value_inr), 'cash', L(ov.confirmed_cash_inr), 'inkind', L(ov.confirmed_inkind_inr), 'avg', ov.avg_deal_inr, 'median days', ov.median_days_to_confirm);
