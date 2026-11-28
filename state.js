@@ -1,4 +1,4 @@
-import { hasSupabase, loadChanges, appendChanges, resetChanges } from '../lib/store.js';
+import { hasSupabase, loadChanges, appendChanges, resetChanges } from '../store.js';
 export default async function handler(req, res) {
   try {
     if (!hasSupabase()) return res.status(200).json({ mode: 'local', changes: [] });

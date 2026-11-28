@@ -48,7 +48,7 @@ team = [
  dict(id='T03', name='Meera Iyer', role='Closer — proposals & negotiation', weekly_hours=16, in_2025_data=True),
  dict(id='T04', name='Arjun Verma', role='Invoicing, collections & sponsor servicing', weekly_hours=16, in_2025_data=False),
  dict(id='T05', name='Nisha Rao', role='Creator & referral engine', weekly_hours=16, in_2025_data=True),
- dict(id='T06', name='Shubhayu Paul', role='Sponsorship growth lead (owner of the plan)', weekly_hours=16, in_2025_data=False),
+ dict(id='T06', name='Subhayu Paul', role='Sponsorship growth lead (owner of the plan)', weekly_hours=16, in_2025_data=False),
 ]
 
 seed = dict(
